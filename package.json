@@ -1,6 +1,6 @@
 {
   "name": "poyori-extension",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "8-Bit Virtual Web Companion for Google Chrome",
   "type": "module",
   "scripts": {

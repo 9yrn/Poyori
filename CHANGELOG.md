@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [3.0.0] - 2026-12-22
+
+### Added
+* **Gen-3 Pixel-Art Sprite Overhaul:** Re-rendered all 36 Tamagotchi companions (6 eggs, 6 lines across 5 stages including golden ultimates) as crisp `32×32` SVG sprites (`viewBox="0 0 32 32"`, `shape-rendering="crispEdges"`).
+* **Auto-Scaled Dashboard & Starter Sprites:** Smaller creatures scale up cleanly (up to `1.85×`, bounded inside `28×25`, bottom-anchored) across dashboards, modals, and the starter selector.
+* **V3 Immersion & Flow Focus Engine:** Included V3 companion features and timestamp-based focus session countdowns (`endsAt`).
+* **Serialized Storage Updates:** Added `updateState(mutator)` queue in `shared/storage.js` and `chrome.storage.session` persistence for active tab tracking in MV3 service worker.
+
+### Changed
+* **UI Sprite Sizing:** Increased `.tutorial-breed-sprite` (`48px → 64px`), `.big-pixel-sprite` (`96px → 112px`), and `.creature-card-img` (`64px → 76px`, `img 48px → 64px`).
+
+### Fixed
+* **Mood Overlay & Accessory Clipping:** Moved `moodOverlay` (heart, anger cross, Zzz, sweat drop, sparkles) outside the scaled `<g>` transform and capped scale when tall accessories are equipped so nothing clips at the top edge.
+* **Double Accessory Rendering:** Kept `this.accessoryEl` hidden in `content/pet-controller.js` because `getCreatureSprite()` already bakes and scales accessories inside `spriteEl`.
+* **Security Hardening:** Validated `?domain=` in `blocked/blocked.js` against open redirects; escaped dynamic HTML/attributes in `dashboard/dashboard.js` and `ui/celebration-modal.js`.
+* **Focus Timer Drift & Write Storm:** Derived UI countdowns from `endsAt - Date.now()` and removed 5-second `saveState` polling writes from `dashboard.js`, `popup.js`, and `ui/handheld-modal.js`.
+* **Service Worker & State Races:** Fixed `deepMerge` mutation in `shared/storage.js` and routed background alarms, tab switches, and idle events through `updateState`.
+
+---
+
 ## [2.0.0] - 2026-10-27
 
 ### Added

@@ -138,6 +138,10 @@ const bundle = `/**
         window.location.href = chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(window.location.hostname));
         return;
       }
+      if (PoyoriEngine.isFocusShieldBlocked(window.location.hostname, state)) {
+        window.location.href = chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(window.location.hostname) + '&reason=focus_shield');
+        return;
+      }
     }
 
     // Init Audio Settings
@@ -146,6 +150,13 @@ const bundle = `/**
       audioSynth.setMuted(state.settings.soundMuted);
     }
 
+    const applyHostFont = (fSize) => {
+      if (!host.classList || typeof host.classList.remove !== 'function') return;
+      host.classList.remove('font-size-normal', 'font-size-large', 'font-size-huge');
+      host.classList.add('font-size-' + (fSize || 'normal'));
+    };
+    applyHostFont(state.settings?.fontSize);
+
     // Init Handheld Device Modal
     const handheld = new HandheldModal(shadowRoot, {
       state,
@@ -153,6 +164,7 @@ const bundle = `/**
         state = newState;
         await saveState(state);
         controller.updatePetData(state.pet, state.settings);
+        controller.updateFocusHud(state);
       },
       onPetAction: (action) => {
         if (action === 'feed') controller.triggerFeedAnimation();
@@ -167,11 +179,13 @@ const bundle = `/**
       onPetAction: (action) => {
         if (action === 'feed') controller.triggerFeedAnimation();
         if (action === 'pet') controller.triggerPetReaction();
+        if (action === 'cheer') controller.triggerCheerAnimation();
       },
       onStateChange: async (newState) => {
         state = newState;
         await saveState(state);
         controller.updatePetData(state.pet, state.settings);
+        controller.updateFocusHud(state);
         handheld.updateState(state);
       }
     });
@@ -179,7 +193,8 @@ const bundle = `/**
     // Init Roaming Pet Controller
     const controller = new PoyoriController(shadowRoot, {
       petData: state.pet,
-      settings: state.settings
+      settings: state.settings,
+      fullState: state
     });
 
     const pageCat = PoyoriEngine.classifyDomain(window.location.hostname, state);
@@ -231,7 +246,9 @@ const bundle = `/**
     subscribeState((newState) => {
       if (!newState) return;
       state = newState;
+      applyHostFont(state.settings?.fontSize);
       controller.updatePetData(state.pet, state.settings);
+      controller.updateFocusHud(state);
       handheld.updateState(state);
     });
 
@@ -256,10 +273,15 @@ const bundle = `/**
         } else if (msg.action === 'toggle_pet_visibility') {
           controller.setVisibility(!msg.pocketMode && msg.visible !== false);
           sendResponse({ success: true });
+        } else if (msg.action === 'focus_nudge') {
+          controller.showEmote('sweat', 2500);
+          bubble.showNudge(msg.message || 'Stay focused on your quest!', controller.x, controller.y);
+          sendResponse({ success: true });
         } else if (msg.action === 'classification_updated') {
           getState().then(freshState => {
             if (freshState) state = freshState;
-            if (msg.category === 'denki' || msg.category === 'chishiki' || msg.category === 'monogatari') {
+            const eduCats = ['denki', 'chishiki', 'monogatari', 'coding', 'creative', 'literature', 'research', 'gaming', 'personal'];
+            if (eduCats.includes(msg.category)) {
               controller.isProcrastinating = false;
               controller.triggerCheerAnimation();
             } else if (msg.category === 'distracting') {

@@ -67,7 +67,7 @@ const firefoxManifest = {
   browser_specific_settings: {
     gecko: {
       id: 'poyori-companion@mochimori.dev',
-      strict_min_version: '140.0',
+      strict_min_version: '109.0',
       data_collection_permissions: {
         required: ['none']
       }
@@ -93,6 +93,8 @@ const firefoxManifest = {
         'assets/fonts/*',
         'blocked/*',
         'content/*',
+        'dashboard/*',
+        'popup/*',
         'ui/*'
       ],
       matches: ['<all_urls>']

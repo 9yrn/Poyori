@@ -52,10 +52,24 @@ async function initPopup() {
   if (iconKizuna) iconKizuna.innerHTML = getPixelIconHtml('sakura', 12);
   const tagDenki = document.getElementById('tag-icon-denki');
   if (tagDenki) tagDenki.innerHTML = getPixelIconHtml('spark', 12);
+  const tagCreative = document.getElementById('tag-icon-creative');
+  if (tagCreative) tagCreative.innerHTML = getPixelIconHtml('crown', 12);
+  const tagMonogatari = document.getElementById('tag-icon-monogatari');
+  if (tagMonogatari) tagMonogatari.innerHTML = getPixelIconHtml('tasks_scroll', 12);
   const tagChishiki = document.getElementById('tag-icon-chishiki');
   if (tagChishiki) tagChishiki.innerHTML = getPixelIconHtml('book_zukan', 12);
+  const tagGaming = document.getElementById('tag-icon-gaming');
+  if (tagGaming) tagGaming.innerHTML = getPixelIconHtml('star', 12);
+  const tagPersonal = document.getElementById('tag-icon-personal');
+  if (tagPersonal) tagPersonal.innerHTML = getPixelIconHtml('heart_full', 12);
   const tagDistract = document.getElementById('tag-icon-distract');
   if (tagDistract) tagDistract.innerHTML = getPixelIconHtml('sleep_zzz', 12);
+  const iconFocusLaunch = document.getElementById('icon-focus-launch');
+  if (iconFocusLaunch) iconFocusLaunch.innerHTML = getPixelIconHtml('spark', 10);
+  const iconShieldPopup = document.getElementById('icon-shield-popup');
+  if (iconShieldPopup) iconShieldPopup.innerHTML = getPixelIconHtml('shield', 10);
+  const iconTasksPopup = document.getElementById('icon-tasks-popup');
+  if (iconTasksPopup) iconTasksPopup.innerHTML = getPixelIconHtml('tasks_scroll', 10);
   const btnDev = document.getElementById('btn-icon-device');
   if (btnDev) btnDev.innerHTML = getPixelIconHtml('handheld_device', 14);
   const btnDash = document.getElementById('btn-icon-dash');
@@ -71,13 +85,24 @@ async function initPopup() {
 
   renderPet();
 
-  // Get active tab domain
+  // Get active tab domain (compatible with Chrome & Firefox internal URLs)
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs[0]?.url && !tabs[0].url.startsWith('chrome://')) {
+    const rawUrl = tabs && tabs[0] && tabs[0].url ? tabs[0].url : '';
+    const isInternal = !rawUrl ||
+      rawUrl.startsWith('chrome:') ||
+      rawUrl.startsWith('chrome-extension:') ||
+      rawUrl.startsWith('about:') ||
+      rawUrl.startsWith('moz-extension:') ||
+      rawUrl.startsWith('edge:');
+    if (!isInternal) {
       try {
-        const urlObj = new URL(tabs[0].url);
-        currentDomain = urlObj.hostname;
-        renderDomainClassification();
+        const urlObj = new URL(rawUrl);
+        if (urlObj.hostname) {
+          currentDomain = urlObj.hostname;
+          renderDomainClassification();
+        } else {
+          document.getElementById('site-domain').textContent = 'System Page';
+        }
       } catch (e) {
         document.getElementById('site-domain').textContent = 'System Page';
       }
@@ -112,8 +137,21 @@ function renderPet() {
 
     spriteEl.src = getCreatureSprite(pet.creatureId, action, pet.accessory, pet.theme);
     spriteEl.style.opacity = '1';
-    spriteEl.style.filter = 'none';
+    const isKomyo = Boolean(pet.isKomyo);
+    const isHighBond = Boolean((pet.kizuna || 0) >= 80);
+    spriteEl.style.filter = isKomyo
+      ? 'drop-shadow(0 0 6px #fedb72)'
+      : isHighBond
+        ? 'drop-shadow(0 0 5px #fd79a8)'
+        : 'none';
     spriteEl.title = 'Click Poyori to tuck into Pocket Mode (resting)!';
+  }
+
+  const petCardEl = document.querySelector('.pet-card');
+  if (petCardEl) {
+    const phase = PoyoriEngine.getHabitatPhase(state);
+    petCardEl.classList.remove('habitat-morning', 'habitat-day', 'habitat-sunset', 'habitat-night');
+    petCardEl.classList.add(`habitat-${phase}`);
   }
 
   applyFontSizeClass(state.settings?.fontSize || 'normal');
@@ -124,6 +162,11 @@ function renderPet() {
     modeBadgeEl.textContent = isHardcore ? 'HARDCORE' : 'COZY';
     modeBadgeEl.style.color = isHardcore ? '#e74c3c' : '#2980b9';
     modeBadgeEl.style.borderColor = isHardcore ? '#e74c3c' : '#2980b9';
+  }
+
+  const bondBadgeEl = document.getElementById('popup-bond-badge');
+  if (bondBadgeEl) {
+    bondBadgeEl.style.display = (pet.kizuna || 0) >= 80 ? 'inline-block' : 'none';
   }
 
   const genderIcon = getPixelIconHtml(pet.gender === 'male' ? 'gender_male' : 'gender_female', 11);
@@ -168,18 +211,89 @@ function renderPet() {
     b.classList.toggle('active', b.dataset.fontSize === currentFontSize);
   });
 
-  // Active Focus Session mini display
+  // Active Focus Session & Quick Tasks display
   renderFocusCard();
+  renderPopupTasks();
 }
 
 let focusInterval = null;
 
+function renderPopupTasks() {
+  const listEl = document.getElementById('popup-tasks-list');
+  const countEl = document.getElementById('popup-tasks-count');
+  if (!listEl) return;
+
+  const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+  const activeTasks = tasks.filter(t => !t.completed);
+  if (countEl) countEl.textContent = `${activeTasks.length} active`;
+
+  const pinnedId = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId;
+
+  if (activeTasks.length === 0) {
+    listEl.innerHTML = `<div style="font-size: 11px; color: #a1b0d0; text-align: center; padding: 2px 0;">All tasks done! Add one below.</div>`;
+    return;
+  }
+
+  const topTasks = activeTasks.slice(0, 3);
+  listEl.innerHTML = topTasks.map(t => {
+    const isPinned = t.id === pinnedId;
+    return `
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px; background: ${isPinned ? 'rgba(0, 229, 255, 0.12)' : 'rgba(0,0,0,0.2)'}; border: 1px solid ${isPinned ? '#00e5ff' : '#24140e'}; border-radius: 3px; padding: 3px 5px;">
+        <span style="font-size: 11px; color: ${isPinned ? '#fedb72' : '#f5e4c8'}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;" title="${escapeHtml(t.title)}">
+          ${isPinned ? getPixelIconHtml('pin', 10) + ' ' : ''}${escapeHtml(t.title)}
+        </span>
+        <div style="display: flex; gap: 3px;">
+          <button class="popup-pin-task-btn" data-task-id="${escapeHtml(t.id)}" style="background: #262e49; color: #00e5ff; border: 1px solid #24140e; border-radius: 2px; font-size: 8px; padding: 2px 4px; cursor: pointer;">${isPinned ? 'Pinned' : 'Pin'}</button>
+          <button class="popup-done-task-btn" data-task-id="${escapeHtml(t.id)}" style="background: #27ae60; color: #fff; border: 1px solid #24140e; border-radius: 2px; font-size: 8px; padding: 2px 5px; cursor: pointer;">Done</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('.popup-pin-task-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tid = btn.dataset.taskId;
+      const curPinned = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId;
+      PoyoriEngine.pinTask(state, curPinned === tid ? null : tid);
+      audioSynth.chirp();
+      await saveState(state);
+      renderPet();
+      showFeedback(curPinned === tid ? 'Task unpinned.' : 'Task pinned to Focus HUD!');
+    });
+  });
+
+  listEl.querySelectorAll('.popup-done-task-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const tid = btn.dataset.taskId;
+      const res = PoyoriEngine.completeTask(state, tid);
+      if (res.success) {
+        audioSynth.shinkaFanfare();
+        await saveState(state);
+        renderPet();
+        showFeedback(`Task complete! (+${res.coins} Koban)`);
+      }
+    });
+  });
+}
+
 function renderFocusCard() {
   const focusCard = document.getElementById('focus-mini-card');
+  const launcherCard = document.getElementById('focus-launcher-card');
+  const flowStreakBadge = document.getElementById('popup-flow-streak-badge');
+  const shieldToggle = document.getElementById('popup-focus-shield-toggle');
+
+  if (flowStreakBadge) {
+    flowStreakBadge.textContent = `Flow Streak: ${(state.stats && state.stats.flowStreak) || 0}`;
+  }
+  if (shieldToggle && state.settings) {
+    shieldToggle.checked = !!state.settings.focusShieldEnabled;
+  }
+
   if (!focusCard) return;
 
   if (state.focusSession && state.focusSession.isActive) {
     focusCard.style.display = 'block';
+    if (launcherCard) launcherCard.style.display = 'none';
     updateFocusDisplay();
 
     if (!focusInterval) {
@@ -191,28 +305,27 @@ function renderFocusCard() {
           return;
         }
 
-        if (state.focusSession.remainingSeconds > 0) {
-          state.focusSession.remainingSeconds -= 1;
-          updateFocusDisplay();
+        const rem = state.focusSession.endsAt
+          ? Math.max(0, Math.ceil((state.focusSession.endsAt - Date.now()) / 1000))
+          : Math.max(0, (state.focusSession.remainingSeconds || 0) - 1);
+        state.focusSession.remainingSeconds = rem;
 
-          // Sync with storage every 5 seconds
-          if (state.focusSession.remainingSeconds % 5 === 0) {
-            state.focusSession.lastTickAt = Date.now();
-            saveState(state);
-          }
+        if (rem > 0) {
+          updateFocusDisplay();
         } else {
           clearInterval(focusInterval);
           focusInterval = null;
-          PoyoriEngine.completeFocusSession(state);
+          const comp = PoyoriEngine.completeFocusSession(state);
           audioSynth.shinkaFanfare();
           saveState(state);
           renderPet();
-          showFeedback('Focus Session Complete! (+50 Koban, +150 XP)');
+          showFeedback(`Focus Complete! (+${comp.kobanReward || 50} Koban, +${comp.xpReward || 150} XP)`);
         }
       }, 1000);
     }
   } else {
     focusCard.style.display = 'none';
+    if (launcherCard) launcherCard.style.display = 'flex';
     if (focusInterval) {
       clearInterval(focusInterval);
       focusInterval = null;
@@ -223,6 +336,8 @@ function renderFocusCard() {
 function updateFocusDisplay() {
   const timerVal = document.getElementById('focus-timer-val');
   const discName = document.getElementById('focus-discipline-name');
+  const flowTag = document.getElementById('focus-flow-tag');
+  const pinnedLabel = document.getElementById('focus-pinned-task-label');
   if (!timerVal || !state.focusSession) return;
 
   const mins = Math.floor((state.focusSession.remainingSeconds || 0) / 60);
@@ -230,6 +345,14 @@ function updateFocusDisplay() {
   timerVal.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   if (discName) {
     discName.textContent = (state.focusSession.discipline || 'coding').toUpperCase();
+  }
+  if (flowTag) {
+    flowTag.style.display = (state.focusSession.distractionsCount || 0) === 0 ? 'inline' : 'none';
+  }
+  if (pinnedLabel) {
+    const pinnedId = state.focusSession.pinnedTaskId || state.activeTaskId;
+    const pinnedTask = Array.isArray(state.tasks) ? state.tasks.find(t => t.id === pinnedId && !t.completed) : null;
+    pinnedLabel.textContent = pinnedTask ? `Target: ${pinnedTask.title}` : 'Keep 0 distractions for 1.5x Flow Bonus!';
   }
 }
 
@@ -260,15 +383,20 @@ function renderDomainClassification() {
 
   let icon = 'neutral_dot';
   let label = 'Neutral';
-  if (cat === 'denki') { icon = 'spark'; label = 'Coding (+XP)'; }
-  else if (cat === 'chishiki') { icon = 'book_zukan'; label = 'Study (+XP)'; }
-  else if (cat === 'monogatari') { icon = 'tasks_scroll'; label = 'Story (+XP)'; }
+  if (cat === 'denki' || cat === 'coding') { icon = 'spark'; label = 'Coding (+XP)'; }
+  else if (cat === 'creative') { icon = 'crown'; label = 'Creative (+XP)'; }
+  else if (cat === 'monogatari' || cat === 'literature') { icon = 'tasks_scroll'; label = 'Literature (+XP)'; }
+  else if (cat === 'chishiki' || cat === 'research') { icon = 'book_zukan'; label = 'Study (+XP)'; }
+  else if (cat === 'gaming') { icon = 'star'; label = 'Gaming/Dev (+XP)'; }
+  else if (cat === 'personal') { icon = 'heart_full'; label = 'Personal (+XP)'; }
   else if (cat === 'distracting') { icon = 'sleep_zzz'; label = 'Distracting'; }
   tagEl.innerHTML = `${getPixelIconHtml(icon, 12)} ${label}`;
 
-  // Update visual active state on the 3 classification buttons
+  // Update visual active state on the classification buttons
+  const catAlias = { coding: 'denki', research: 'chishiki', literature: 'monogatari' };
+  const resolvedBtnCat = catAlias[cat] || cat;
   document.querySelectorAll('.tag-btn').forEach(btn => {
-    if (btn.dataset.cat === cat) {
+    if (btn.dataset.cat === resolvedBtnCat || btn.dataset.cat === cat) {
       btn.classList.add('active');
     } else {
       btn.classList.remove('active');
@@ -310,7 +438,15 @@ function bindEvents() {
           state.settings.customEducational.push({ domain: cleanDomain, category: targetCat });
         }
         audioSynth.chirp();
-        const catLabels = { denki: 'Coding (+XP)', chishiki: 'Study (+XP)', distracting: 'Distracting' };
+        const catLabels = {
+          denki: 'Coding (+XP)',
+          creative: 'Creative (+XP)',
+          monogatari: 'Literature (+XP)',
+          chishiki: 'Study (+XP)',
+          gaming: 'Gaming/Dev (+XP)',
+          personal: 'Personal (+XP)',
+          distracting: 'Distracting'
+        };
         feedbackMsg = `${cleanDomain} set to ${catLabels[targetCat] || targetCat}!`;
       }
 
@@ -550,6 +686,45 @@ function bindEvents() {
     });
   }
 
+  // Start Focus Session Button in Popup
+  const startFocusBtn = document.getElementById('popup-start-focus-btn');
+  if (startFocusBtn) {
+    startFocusBtn.addEventListener('click', async () => {
+      const discSelect = document.getElementById('popup-focus-discipline');
+      const durSelect = document.getElementById('popup-focus-duration');
+      const shieldChk = document.getElementById('popup-focus-shield-toggle');
+      const discipline = discSelect ? discSelect.value : 'coding';
+      const durationMinutes = durSelect ? parseInt(durSelect.value, 10) || 25 : 25;
+      const focusShield = shieldChk ? !!shieldChk.checked : false;
+      if (state.settings) state.settings.focusShieldEnabled = focusShield;
+
+      PoyoriEngine.startFocusSession(state, {
+        discipline,
+        durationMinutes,
+        pinnedTaskId: state.activeTaskId || null,
+        focusShield
+      });
+      audioSynth.chirp();
+      await saveState(state);
+      renderPet();
+      showFeedback(`Started ${durationMinutes}m ${discipline.toUpperCase()} Focus!`);
+    });
+  }
+
+  // Complete Focus Session Button in Popup
+  const completeFocusBtn = document.getElementById('popup-complete-focus-btn');
+  if (completeFocusBtn) {
+    completeFocusBtn.addEventListener('click', async () => {
+      if (state && state.focusSession && state.focusSession.isActive) {
+        const res = PoyoriEngine.completeFocusSession(state);
+        audioSynth.shinkaFanfare();
+        await saveState(state);
+        renderPet();
+        showFeedback(`Focus Complete! (+${res.kobanReward} Koban, +${res.xpReward} XP)`);
+      }
+    });
+  }
+
   // Stop Focus Session Button
   const stopFocusBtn = document.getElementById('popup-stop-focus-btn');
   if (stopFocusBtn) {
@@ -561,6 +736,31 @@ function bindEvents() {
         renderPet();
         showFeedback('Focus session stopped.');
       }
+    });
+  }
+
+  // Add Task Button in Popup
+  const addTaskBtn = document.getElementById('popup-add-task-btn');
+  const newTaskInput = document.getElementById('popup-new-task-input');
+  if (addTaskBtn && newTaskInput) {
+    const submitPopupTask = async () => {
+      const title = newTaskInput.value ? newTaskInput.value.trim() : '';
+      if (!title) return;
+      const res = PoyoriEngine.addTask(state, title);
+      if (res.success) {
+        if (!state.activeTaskId) {
+          PoyoriEngine.pinTask(state, res.task.id);
+        }
+        newTaskInput.value = '';
+        audioSynth.chirp();
+        await saveState(state);
+        renderPet();
+        showFeedback('Focus task added!');
+      }
+    };
+    addTaskBtn.addEventListener('click', submitPopupTask);
+    newTaskInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitPopupTask();
     });
   }
 }

@@ -93,8 +93,30 @@ export class PoyoriController {
     this.soundBubbleEl = document.createElement('div');
     this.soundBubbleEl.className = 'poyori-sound-bubble';
 
+    // Live In-Page Focus Session HUD Pill
+    this.focusHudEl = document.createElement('div');
+    this.focusHudEl.className = 'poyori-focus-hud';
+    if (this.focusHudEl.style) {
+      this.focusHudEl.style.display = 'none';
+    }
+
+    // Aura Sparkles Layer (for Kōmyō or Kizuna >= 80)
+    this.auraLayerEl = document.createElement('div');
+    this.auraLayerEl.className = 'poyori-aura-layer';
+    this.auraLayerEl.innerHTML = '<span class="aura-spark s1"></span><span class="aura-spark s2"></span><span class="aura-spark s3"></span>';
+
+    // Focus Study Prop Badge (renders active discipline study prop during Focus Sessions)
+    this.studyPropEl = document.createElement('div');
+    this.studyPropEl.className = 'poyori-study-prop';
+    if (this.studyPropEl.style) {
+      this.studyPropEl.style.display = 'none';
+    }
+
     spriteWrapper.appendChild(this.spriteEl);
     spriteWrapper.appendChild(this.accessoryEl);
+    spriteWrapper.appendChild(this.studyPropEl);
+    this.container.appendChild(this.auraLayerEl);
+    this.container.appendChild(this.focusHudEl);
     this.container.appendChild(this.emoteEl);
     this.container.appendChild(this.soundBubbleEl);
     this.container.appendChild(spriteWrapper);
@@ -103,7 +125,68 @@ export class PoyoriController {
     if (this.settings && this.settings.petVisible === false) {
       this.container.style.display = 'none';
     }
+    if (this.options.fullState) {
+      this.updateFocusHud(this.options.fullState);
+    }
     this.updateSpriteGraphics();
+  }
+
+  updateFocusHud(fullState) {
+    if (fullState) {
+      this._fullState = fullState;
+    }
+    const state = this._fullState;
+    if (!this.focusHudEl) return;
+    if (!state || !state.focusSession || !state.focusSession.isActive) {
+      if (this.focusHudEl.style) this.focusHudEl.style.display = 'none';
+      if (typeof this.focusHudEl.classList.remove === 'function') this.focusHudEl.classList.remove('visible');
+      if (this.studyPropEl) {
+        if (this.studyPropEl.style) this.studyPropEl.style.display = 'none';
+        if (typeof this.studyPropEl.classList.remove === 'function') this.studyPropEl.classList.remove('visible');
+      }
+      return;
+    }
+
+    const session = state.focusSession;
+    const elapsedSinceTick = session.lastTickAt ? Math.max(0, Math.floor((Date.now() - session.lastTickAt) / 1000)) : 0;
+    const remSecs = Math.max(0, (session.remainingSeconds || 0) - elapsedSinceTick);
+    const mins = String(Math.floor(remSecs / 60)).padStart(2, '0');
+    const secs = String(remSecs % 60).padStart(2, '0');
+    const isFlow = (session.distractionsCount || 0) === 0;
+    const discKey = session.discipline || 'coding';
+    const disc = discKey.toUpperCase();
+
+    const pinnedId = session.pinnedTaskId || state.activeTaskId;
+    const pinnedTask = Array.isArray(state.tasks) ? state.tasks.find(t => t.id === pinnedId && !t.completed) : null;
+    const taskSnippet = pinnedTask
+      ? ` | ${pinnedTask.title.length > 16 ? pinnedTask.title.slice(0, 15) + '...' : pinnedTask.title}`
+      : '';
+
+    this.focusHudEl.textContent = `${mins}:${secs} ${disc}${isFlow ? ' [FLOW 1.5x]' : ''}${taskSnippet}`;
+    if (this.focusHudEl.style) this.focusHudEl.style.display = 'block';
+    this.focusHudEl.classList.add('visible');
+
+    // Render active Discipline Study Prop next to companion during Focus Sessions
+    if (this.studyPropEl) {
+      const propMap = {
+        coding: 'prop_coding',
+        denki: 'prop_coding',
+        creative: 'prop_creative',
+        literature: 'prop_literature',
+        monogatari: 'prop_literature',
+        research: 'prop_research',
+        chishiki: 'prop_research',
+        gaming: 'prop_gaming',
+        personal: 'prop_personal'
+      };
+      const iconKey = propMap[discKey] || 'prop_coding';
+      if (this._lastStudyPropKey !== iconKey) {
+        this._lastStudyPropKey = iconKey;
+        this.studyPropEl.innerHTML = getPixelIconHtml(iconKey, 18, 'study-prop-icon');
+      }
+      if (this.studyPropEl.style) this.studyPropEl.style.display = 'block';
+      this.studyPropEl.classList.add('visible');
+    }
   }
 
   updatePetData(newPetData, newSettings) {
@@ -178,9 +261,11 @@ export class PoyoriController {
   updateSpriteGraphics() {
     if (!this.spriteEl) return;
     let action = (this.state === 'petted') ? 'petted'
-               : (this.state === 'walk') ? (this.frameIndex % 2 === 0 ? 'idle1' : 'idle2')
-               : (this.state === 'sleep') ? 'idle1'
-               : (this.state === 'eat') ? 'idle2'
+               : (this.state === 'drag') ? 'drag'
+               : (this.state === 'sleep') ? 'sleep'
+               : (this.state === 'eat') ? 'eat'
+               : (this.state === 'cheer') ? 'cheer'
+               : (this.state === 'walk') ? (this.frameIndex % 2 === 0 ? 'walk' : 'idle2')
                : (this.frameIndex % 2 === 0 ? 'idle1' : 'idle2');
 
     // Emotive SVG actions when roaming or idling
@@ -194,26 +279,40 @@ export class PoyoriController {
       }
     }
 
-    const svgUri = getCreatureSprite(this.petData.creatureId, action, this.petData.accessory);
+    const svgUri = getCreatureSprite(this.petData.creatureId, action, this.petData.accessory, this.petData.theme || 'classic_default');
     this.spriteEl.src = svgUri;
 
-    // Accessory overlay
-    if (this.petData.accessory && this.petData.accessory !== 'none') {
-      const accUri = getAccessorySvg(this.petData.accessory);
-      if (accUri) {
-        this.accessoryEl.src = accUri;
-        this.accessoryEl.style.display = 'block';
-      } else {
-        this.accessoryEl.style.display = 'none';
-      }
-    } else {
+    // Accessory is already baked & scaled inside getCreatureSprite(); keep overlay hidden to avoid double-drawing
+    if (this.accessoryEl) {
       this.accessoryEl.style.display = 'none';
     }
 
     // Direction flip
     this.spriteEl.style.transform = `scaleX(${this.direction})`;
-    if (this.accessoryEl) {
-      this.accessoryEl.style.transform = `scaleX(${this.direction})`;
+
+    // Aura FX for Kōmyō or High-Bond (Kizuna >= 80) + Corner Nap state classes
+    if (this.container && this.container.classList) {
+      const cl = this.container.classList;
+      const safeAdd = (c) => { if (typeof cl.add === 'function') cl.add(c); };
+      const safeRem = (c) => { if (typeof cl.remove === 'function') cl.remove(c); };
+      const isKomyo = Boolean(this.petData && this.petData.isKomyo);
+      const isHighBond = Boolean(this.petData && (this.petData.kizuna || 0) >= 80);
+      if (isKomyo) {
+        safeAdd('aura-komyo');
+        safeRem('aura-bond');
+      } else if (isHighBond) {
+        safeAdd('aura-bond');
+        safeRem('aura-komyo');
+      } else {
+        safeRem('aura-komyo');
+        safeRem('aura-bond');
+      }
+
+      if (this.cornerRestSteps > 0 && this.state === 'idle') {
+        safeAdd('corner-napping');
+      } else {
+        safeRem('corner-napping');
+      }
     }
   }
 
@@ -268,7 +367,37 @@ export class PoyoriController {
     this.nextDirection = nextDirection;
     this.cornerRestSteps = 6; // Rest at corner for ~2.7s before turning
     this.stateTimer = 0;
+    if (this.container && this.container.classList) {
+      this.container.classList.add('corner-napping');
+    }
+    this.showEmote('sleep_zzz', 1600);
     this.showSoundBubble();
+  }
+
+  /**
+   * Gentle cursor-curiosity micro-behavior: when mouse approaches within 110px while awake,
+   * Poyori turns toward the cursor and perks up curiously.
+   */
+  handleCursorCuriosity(clientX, clientY) {
+    if (this.isDragging || this.petData.isSleeping) return;
+    const petCenterX = this.x + (this.sizePx / 2);
+    const petCenterY = this.y + (this.sizePx / 2);
+    const dx = clientX - petCenterX;
+    const dy = clientY - petCenterY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 110) {
+      const lookDir = dx >= 0 ? 1 : -1;
+      if (this.state === 'idle' && this.direction !== lookDir) {
+        this.direction = lookDir;
+        this.updateSpriteGraphics();
+      }
+      if (this.container && this.container.classList && typeof this.container.classList.add === 'function') {
+        this.container.classList.add('cursor-curious');
+      }
+    } else if (this.container && this.container.classList && typeof this.container.classList.remove === 'function') {
+      this.container.classList.remove('cursor-curious');
+    }
   }
 
   glideToFloor() {
@@ -291,7 +420,13 @@ export class PoyoriController {
         this._glideRaf = requestAnimationFrame(step);
       } else {
         this.y = floorY;
-        if (this.container) this.container.style.top = `${this.y}px`;
+        if (this.container) {
+          this.container.style.top = `${this.y}px`;
+          if (this.container.classList && typeof this.container.classList.add === 'function') {
+            this.container.classList.add('landing-bounce');
+            setTimeout(() => this.container.classList.remove('landing-bounce'), 360);
+          }
+        }
       }
     };
     this._glideRaf = requestAnimationFrame(step);
@@ -305,6 +440,12 @@ export class PoyoriController {
       });
     }
 
+    // Double-click directly on creature to pet with purr & heart reaction
+    this.container.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      this.triggerPetReaction();
+    });
+
     // Drag & Drop
     this.container.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return; // Left click only
@@ -315,6 +456,7 @@ export class PoyoriController {
       this.dragOffset.y = e.clientY - this.y;
       this.container.classList.add('dragging');
       this.state = 'drag';
+      this.updateSpriteGraphics();
       this.showEmote('paw', 1500);
       audioSynth.boop();
       e.stopPropagation();
@@ -322,7 +464,10 @@ export class PoyoriController {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!this.isDragging) return;
+      if (!this.isDragging) {
+        this.handleCursorCuriosity(e.clientX, e.clientY);
+        return;
+      }
       const maxX = Math.max(10, window.innerWidth - this.sizePx - 10);
       const maxY = Math.max(0, window.innerHeight - this.sizePx - 6);
       this.x = Math.max(0, Math.min(maxX, e.clientX - this.dragOffset.x));
@@ -399,6 +544,9 @@ export class PoyoriController {
         this.frameIndex++;
         this.stepBehavior();
         this.updateSpriteGraphics();
+        if (this._fullState && this._fullState.focusSession && this._fullState.focusSession.isActive) {
+          this.updateFocusHud();
+        }
       }
 
       // Smooth roaming physics: corner-to-corner walking patrol

@@ -34,6 +34,10 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
       window.location.replace(chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(window.location.hostname)));
       return;
     }
+    if (PoyoriEngine.isFocusShieldBlocked(window.location.hostname, state)) {
+      window.location.replace(chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(window.location.hostname) + '&reason=focus_shield'));
+      return;
+    }
   }
 
   // Initialize Audio settings
@@ -55,6 +59,7 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
       state = newState;
       await saveState(state);
       controller.updatePetData(state.pet, state.settings);
+      controller.updateFocusHud(state);
     },
     onPetAction: (action) => {
       if (action === 'feed') controller.triggerFeedAnimation();
@@ -69,11 +74,13 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
     onPetAction: (action) => {
       if (action === 'feed') controller.triggerFeedAnimation();
       if (action === 'pet') controller.triggerPetReaction();
+      if (action === 'cheer') controller.triggerCheerAnimation();
     },
     onStateChange: async (newState) => {
       state = newState;
       await saveState(state);
       controller.updatePetData(state.pet, state.settings);
+      controller.updateFocusHud(state);
       handheld.updateState(state);
     }
   });
@@ -81,7 +88,8 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
   // Initialize Roaming Pet Controller
   const controller = new PoyoriController(shadowRoot, {
     petData: state.pet,
-    settings: state.settings
+    settings: state.settings,
+    fullState: state
   });
 
   const pageCat = PoyoriEngine.classifyDomain(window.location.hostname, state);
@@ -135,6 +143,7 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
     state = newState;
     applyHostFont(state.settings?.fontSize);
     controller.updatePetData(state.pet, state.settings);
+    controller.updateFocusHud(state);
     handheld.updateState(state);
   });
 
@@ -166,7 +175,8 @@ import { getPixelIconHtml } from '../shared/pixel-icons.js';
       } else if (msg.action === 'classification_updated') {
         getState().then(freshState => {
           if (freshState) state = freshState;
-          if (msg.category === 'denki' || msg.category === 'chishiki' || msg.category === 'monogatari') {
+          const eduCats = ['denki', 'chishiki', 'monogatari', 'coding', 'creative', 'literature', 'research', 'gaming', 'personal'];
+          if (eduCats.includes(msg.category)) {
             controller.isProcrastinating = false;
             controller.triggerCheerAnimation();
           } else if (msg.category === 'distracting') {

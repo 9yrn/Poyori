@@ -116,10 +116,19 @@
                         </div>
                         <button id="btn-pet-info" class="pet-info-btn" title="View Vitals & Diagnostics (Flip Card)" aria-label="Pet Information">i</button>
                       </div>
-                      <div class="screen-body">
-                        <div id="dash-sound-bubble" class="dash-sound-bubble" style="display: none;" title="Click to hear sound!"></div>
-                        <img id="overview-pet-img" src="" alt="Pet" class="big-pixel-sprite">
-                        <div id="overview-stage-title" class="stage-pill">Stage 1: Tamago</div>
+                      <div class="screen-body" id="dash-screen-diorama" style="position: relative; overflow: hidden;">
+                        <div class="habitat-sky-decor" aria-hidden="true">
+                          <span class="habitat-celestial"></span>
+                          <span class="habitat-particle p1"></span>
+                          <span class="habitat-particle p2"></span>
+                          <span class="habitat-particle p3"></span>
+                        </div>
+                        <div id="dash-sound-bubble" class="dash-sound-bubble" style="display: none; position: relative; z-index: 2;" title="Click to hear sound!"></div>
+                        <div id="dash-pet-stage-wrap" style="position: relative; display: inline-flex; align-items: center; justify-content: center; z-index: 2;">
+                          <img id="overview-pet-img" src="" alt="Pet" class="big-pixel-sprite">
+                          <span id="dash-focus-study-prop" style="display: none; position: absolute; bottom: 4px; right: -16px; background: rgba(24,18,44,0.88); border: 1.5px solid #fedb72; border-radius: 4px; padding: 2px;"></span>
+                        </div>
+                        <div id="overview-stage-title" class="stage-pill" style="position: relative; z-index: 2;">Stage 1: Tamago</div>
                       </div>
                       <div class="screen-footer">
                         <span id="overview-mood-txt">Cheerful & Healthy</span>
@@ -213,9 +222,12 @@
 
             <!-- Focus Session Card (Below Creature Cards) -->
             <div class="dash-card focus-card">
-              <h3>Focus Session</h3>
-              <p class="section-desc">Commit to a focused study sprint. Poyori will track your browsing accountability and award substantial XP upon completion.</p>
-              <div class="focus-controls-row">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <h3>Focus Session</h3>
+                <div id="dash-focus-meta-row" style="font-size: 11px; color: var(--accent-gold); font-weight: bold;">Flow Streak: 0 | Zero-Distraction = 1.5x Flow Bonus</div>
+              </div>
+              <p class="section-desc">Commit to a focused study sprint. Pin a target task and enable Focus Shield to block distracting websites automatically.</p>
+              <div class="focus-controls-row" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
                 <select id="dash-focus-discipline" class="dash-select">
                   <option value="coding">Denki / Coding (Cat)</option>
                   <option value="creative">Geijutsu / Creative Arts (Bird)</option>
@@ -230,9 +242,38 @@
                   <option value="45">45 Minutes</option>
                   <option value="60">60 Minutes</option>
                 </select>
+                <select id="dash-focus-task-select" class="dash-select" style="min-width: 180px;">
+                  <option value="">-- Optional: Pin Active Task --</option>
+                </select>
+                <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;">
+                  <input type="checkbox" id="dash-focus-shield-chk">
+                  <span>Focus Shield (Auto-block distractions)</span>
+                </label>
                 <button id="dash-start-focus-btn" class="btn-primary" style="padding: 8px 16px;">Start Focus</button>
+                <button id="dash-complete-focus-btn" class="btn-primary" style="display: none; padding: 8px 16px; background: #27ae60;">Complete Focus</button>
                 <button id="dash-stop-focus-btn" class="btn-secondary" style="display: none; padding: 8px 16px; background: #c0392b; color: #fff;">Cancel Focus</button>
                 <div id="dash-focus-countdown" style="font-size: 18px; font-weight: bold; margin-left: 10px; display: none;">25:00</div>
+              </div>
+            </div>
+
+            <!-- 7-Day Productivity Analytics & 6-Discipline Breakdown Card -->
+            <div class="dash-card" id="dash-analytics-card" style="grid-column: 1 / -1; margin-top: 8px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                <div>
+                  <h3>7-Day Productivity & Discipline Analytics</h3>
+                  <p class="section-desc" style="margin-bottom: 0;">Track your daily deep-work minutes, completed trials, and 6-branch mastery distribution.</p>
+                </div>
+                <div id="dash-analytics-summary-badges" style="display: flex; gap: 10px; font-size: 12px; font-weight: bold; color: var(--accent-cyan);"></div>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 12px;">
+                <div>
+                  <h4 style="font-size: 11px; color: var(--accent-gold); margin-bottom: 10px;">LAST 7 DAYS (STUDY & FOCUS MINUTES)</h4>
+                  <div id="dash-7day-chart" style="display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; height: 120px; padding: 12px 10px; background: rgba(0,0,0,0.22); border-radius: 6px; border: 1px solid rgba(255,255,255,0.08);"></div>
+                </div>
+                <div>
+                  <h4 style="font-size: 11px; color: var(--accent-cyan); margin-bottom: 10px;">6-DISCIPLINE MASTERY BREAKDOWN</h4>
+                  <div id="dash-discipline-bars" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -256,6 +297,14 @@
             </div>
 
             <div id="bestiary-grid" class="bestiary-matrix">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <div class="dash-card" style="margin-top: 20px;">
+            <h3>Achievement Medals (達成 — Accomplishments)</h3>
+            <p class="section-desc">Unlock permanent Mochimori medals and bonus Koban by hitting focus, bond, streak, and collection milestones.</p>
+            <div id="dash-achievements-grid" class="wardrobe-grid">
               <!-- Dynamically populated -->
             </div>
           </div>
@@ -308,6 +357,14 @@
           </div>
 
           <div class="dash-card" style="margin-top: 20px;">
+            <h3>Console Hardware Shell Skins (本体シェル)</h3>
+            <p class="section-desc">Customize the handheld console chassis. Unlock rare shells via Achievements or Koban!</p>
+            <div id="console-skins-grid" class="wardrobe-grid">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <div class="dash-card" style="margin-top: 20px;">
             <h3>LCD Screen Themes & Palettes</h3>
             <div id="palette-choices-row" class="palette-grid">
               <!-- Dynamically populated -->
@@ -315,10 +372,31 @@
           </div>
         
           <div class="dash-card" style="margin-top: 20px;">
-            <h3>Mochimori Market (Provisions & Medicine)</h3>
-            <p class="section-desc">Stock up on favorite snacks and medicinal Yakusō herbs to keep your companion healthy.</p>
-            <div id="market-items-grid" class="wardrobe-grid">
-              <!-- Dynamically populated -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+              <div>
+                <h3>Mochimori Bag & Market (持ち物・道具屋)</h3>
+                <p class="section-desc">Manage provisions in your bag or purchase snacks and medicinal Yakusō herbs with Koban.</p>
+              </div>
+              <div class="coin-badge" id="dash-bag-summary" style="display: flex; align-items: center; gap: 6px;">
+                <span class="btn-p-icon" id="dash-bag-icon"></span>
+                <span id="dash-bag-count">0 items</span>
+              </div>
+            </div>
+
+            <!-- Shelf 1: In Your Bag -->
+            <div class="bag-section" style="margin-bottom: 20px;">
+              <h4 style="font-family: var(--font-head); font-size: 11px; color: var(--accent-gold); margin-bottom: 8px;">In Your Bag (持ち物)</h4>
+              <div id="bag-items-shelf" class="wardrobe-grid">
+                <!-- Dynamically populated with items currently in user's bag -->
+              </div>
+            </div>
+
+            <!-- Shelf 2: Mochimori Market Shop -->
+            <div class="market-section">
+              <h4 style="font-family: var(--font-head); font-size: 11px; color: var(--accent-cyan); margin-bottom: 8px;">Provisions Market (購入)</h4>
+              <div id="market-items-grid" class="wardrobe-grid">
+                <!-- Dynamically populated -->
+              </div>
             </div>
           </div>
         </section>
@@ -387,8 +465,11 @@
               <input type="text" id="custom-domain-input" placeholder="e.g. docs.rs or reddit.com">
               <select id="custom-domain-category">
                 <option value="denki">Denki (Coding & Tech)</option>
-                <option value="chishiki">Chishiki (Scholar & Science)</option>
-                <option value="monogatari">Monogatari (Language & Reading)</option>
+                <option value="creative">Creative (Arts & Design)</option>
+                <option value="monogatari">Monogatari (Literature & Reading)</option>
+                <option value="chishiki">Chishiki (Scholar & Research)</option>
+                <option value="gaming">Gaming & Game Dev</option>
+                <option value="personal">Personal Growth & Habits</option>
                 <option value="distracting">Distracting (Drains Energy)</option>
               </select>
               <button id="add-domain-btn" class="btn-primary">+ Add Rule</button>
@@ -427,6 +508,18 @@
                   <option value="hardcore">Hardcore Mode (Pet can run away after 48h neglect)</option>
                 </select>
                 <small>In Hardcore mode, heavy distraction can also lead to the Gūtara Slacker branch.</small>
+              </div>
+
+              <div class="form-group">
+                <label for="opt-habitat-theme">Living Habitat Diorama Backdrop</label>
+                <select id="opt-habitat-theme">
+                  <option value="auto">Auto (Cycles by Real Local Time)</option>
+                  <option value="morning">Sakura Dawn (Morning)</option>
+                  <option value="day">Mochimori Meadow (Day)</option>
+                  <option value="sunset">Torii Twilight (Sunset)</option>
+                  <option value="night">Starlight Hotaru (Night)</option>
+                </select>
+                <small>Controls the animated sky and floating particles in the Handheld Console, Dashboard, and Popup.</small>
               </div>
 
               <div class="form-group">
@@ -549,8 +642,37 @@
             <!-- God Mode Card -->
             <div class="dev-card featured">
               <h3 class="dev-card-title"><span class="dev-card-icon" id="dash-icon-god"></span> INSTANT GOD MODE</h3>
-              <p class="dev-card-desc">Grants 99,999 Koban, unlocks all 24 creatures in Zukan, unlocks all 5 accessories, maxes all foods to x99, maxes vitals, and advances streak to 7 days.</p>
-              <button id="dash-btn-godmode" class="dev-btn dev-btn-god">ACTIVATE ALL FEATURES (GOD MODE)</button>
+              <p class="dev-card-desc">Grants 99,999 Koban, unlocks all 36 creatures in Zukan, 10 accessories, 6 color themes, 4 console shell skins, 8 achievement medals, maxes foods to x99, seeds 7-day analytics, and advances streak to 7 days.</p>
+              <div class="dev-btn-row">
+                <button id="dash-btn-godmode" class="dev-btn dev-btn-god">ACTIVATE ALL FEATURES (GOD MODE)</button>
+                <button id="dash-btn-unlock-skins" class="dev-btn dev-btn-primary">Unlock All 4 Console Shell Skins</button>
+                <button id="dash-btn-unlock-achievements" class="dev-btn dev-btn-success">Unlock All 8 Achievement Medals</button>
+              </div>
+            </div>
+
+            <!-- V3 Immersion & Flow Card -->
+            <div class="dev-card">
+              <h3 class="dev-card-title"><span class="dev-card-icon" id="dash-icon-immersion"></span> V3 IMMERSION &amp; FLOW</h3>
+              <p class="dev-card-desc">Live-switch Console Hardware Shell Skins, Living Habitat Diorama Backdrops, or trigger Flow Focus &amp; 7-Day Analytics.</p>
+              <div class="morpher-box" style="margin-bottom: 8px;">
+                <select id="dash-dev-select-skin" class="dev-select">
+                  <option value="classic_wood">Shell: Classic Keyaki Wood</option>
+                  <option value="atomic_purple">Shell: 90s Atomic Purple</option>
+                  <option value="cyber_neon">Shell: Cyber Neon Slate</option>
+                  <option value="matcha_jade">Shell: Matcha Shrine Jade</option>
+                </select>
+                <select id="dash-dev-select-habitat" class="dev-select" style="margin-top: 6px;">
+                  <option value="auto">Habitat: Auto (Real Local Time)</option>
+                  <option value="morning">Habitat: Sakura Dawn (Morning)</option>
+                  <option value="day">Habitat: Mochimori Meadow (Day)</option>
+                  <option value="sunset">Habitat: Torii Twilight (Sunset)</option>
+                  <option value="night">Habitat: Starlight Hotaru (Night)</option>
+                </select>
+              </div>
+              <div class="dev-btn-row">
+                <button id="dash-btn-dev-focus" class="dev-btn dev-btn-primary">Start Test Focus Session</button>
+                <button id="dash-btn-dev-analytics" class="dev-btn dev-btn-warning">Seed 7-Day Analytics</button>
+              </div>
             </div>
 
             <!-- Morpher Card -->

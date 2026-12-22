@@ -3,9 +3,18 @@
  * Manages stats decay, activity tracking, evolution branching, feeding, and streaks.
  */
 
-import { STAGES, CREATURES, FOOD_ITEMS, ACCESSORIES, DOMAIN_PRESETS, NSFW_DOMAINS, NSFW_KEYWORDS, BLOCKED_SILLY_QUOTES, CREATURE_THEMES, BRANCHES, PET_SIZES } from './constants.js';
+import { STAGES, CREATURES, FOOD_ITEMS, ACCESSORIES, DOMAIN_PRESETS, BRANCH_DOMAIN_PRESETS, ACHIEVEMENTS, CONSOLE_SKINS, HABITAT_THEMES, NSFW_DOMAINS, NSFW_KEYWORDS, BLOCKED_SILLY_QUOTES, CREATURE_THEMES, BRANCHES, PET_SIZES } from './constants.js';
 
 export class PoyoriEngine {
+  /**
+   * Returns 1.2x multiplier when Kizuna (Bond) >= 80, else 1.0x
+   */
+  static getBondMultiplier(state) {
+    if (state && state.pet && (state.pet.kizuna || 0) >= 80) {
+      return 1.2;
+    }
+    return 1.0;
+  }
   /**
    * Evaluates the elapsed time since last tick and updates vitals
    */
@@ -236,6 +245,13 @@ export class PoyoriEngine {
     for (const [branch, domains] of Object.entries(DOMAIN_PRESETS.educational)) {
       if (domains.some(d => matchesDomain(cleanDomain, d))) return branch;
     }
+    if (BRANCH_DOMAIN_PRESETS && typeof BRANCH_DOMAIN_PRESETS === 'object') {
+      for (const [branch, domains] of Object.entries(BRANCH_DOMAIN_PRESETS)) {
+        if (Array.isArray(domains) && domains.some(d => matchesDomain(cleanDomain, d))) {
+          return branch;
+        }
+      }
+    }
     if (DOMAIN_PRESETS.distracting.some(d => matchesDomain(cleanDomain, d))) {
       return 'distracting';
     }
@@ -259,18 +275,25 @@ export class PoyoriEngine {
       research: 'chishiki',
       literature: 'monogatari'
     };
-    if (category === 'denki' || category === 'chishiki' || category === 'monogatari' || category === 'coding' || category === 'research' || category === 'literature') {
-      // Educational site!
+    const eduCategories = [
+      'denki', 'chishiki', 'monogatari',
+      'coding', 'creative', 'literature', 'research', 'gaming', 'personal'
+    ];
+    if (eduCategories.includes(category)) {
+      // Educational site across any of the 6 disciplines!
       state.stats.totalMinutesEdu = state.stats.totalMinutesEdu || {};
       state.stats.totalMinutesEdu[category] = (state.stats.totalMinutesEdu[category] || 0) + minutes;
       const counterpart = branchAlias[category];
       if (counterpart) {
         state.stats.totalMinutesEdu[counterpart] = (state.stats.totalMinutesEdu[counterpart] || 0) + minutes;
       }
+      this.recordDailyHistory(state, { eduMinutes: minutes });
       
-      // Award slow, steady XP for educational browsing (approx 1 XP per 2 minutes, max 0.5/min)
+      // Award slow, steady XP for educational browsing (approx 1 XP per 2 minutes, boosted by Kizuna >= 80)
       if (!pet.isSleeping && !pet.isSick) {
-        const xpGain = minutes >= 2 ? Math.floor(minutes * 0.5) : (minutes >= 1 ? 1 : 0);
+        const baseXp = minutes >= 2 ? Math.floor(minutes * 0.5) : (minutes >= 1 ? 1 : 0);
+        const bondMult = this.getBondMultiplier(state);
+        const xpGain = baseXp > 0 ? Math.max(1, Math.round(baseXp * bondMult)) : 0;
         if (xpGain > 0) {
           pet.xp += xpGain;
           pet.level = this.calculateLevel(pet.xp);
@@ -283,17 +306,21 @@ export class PoyoriEngine {
       }
 
       // Update Daily Quests
-      const eduQuest = state.dailyQuests.find(q => q.id === 'quest-edu');
-      if (eduQuest && !eduQuest.completed) {
-        eduQuest.currentMinutes += minutes;
-        if (eduQuest.currentMinutes >= eduQuest.targetMinutes) {
-          eduQuest.completed = true;
-          state.koban += eduQuest.coins;
+      if (Array.isArray(state.dailyQuests)) {
+        const eduQuest = state.dailyQuests.find(q => q.id === 'quest-edu');
+        if (eduQuest && !eduQuest.completed) {
+          eduQuest.currentMinutes = (eduQuest.currentMinutes || 0) + minutes;
+          if (eduQuest.currentMinutes >= eduQuest.targetMinutes) {
+            eduQuest.completed = true;
+            state.koban += eduQuest.coins;
+          }
         }
       }
+      this.checkAchievements(state);
     } else if (category === 'distracting') {
       // Distracting site!
       state.stats.totalMinutesDistraction += minutes;
+      this.recordDailyHistory(state, { distractions: 1 });
       
       // Fatigue accumulation
       if (!pet.isSleeping) {
@@ -352,7 +379,20 @@ export class PoyoriEngine {
       evolution = this.checkEvolution(state, true);
     }
 
+    // Advance care quest
+    if (Array.isArray(state.dailyQuests)) {
+      const careQuest = state.dailyQuests.find(q => q.id === 'quest-care');
+      if (careQuest && !careQuest.completed) {
+        careQuest.currentCount = (careQuest.currentCount || 0) + 1;
+        if (careQuest.currentCount >= (careQuest.targetCount || 2)) {
+          careQuest.completed = true;
+          state.koban = (state.koban || 0) + (careQuest.coins || 20);
+        }
+      }
+    }
+
     pet.mood = this.getPetMood(state);
+    this.checkAchievements(state);
     return { success: true, item, pet, evolution };
   }
 
@@ -399,7 +439,20 @@ export class PoyoriEngine {
       evolution = this.checkEvolution(state, true);
     }
 
+    // Advance care quest
+    if (Array.isArray(state.dailyQuests)) {
+      const careQuest = state.dailyQuests.find(q => q.id === 'quest-care');
+      if (careQuest && !careQuest.completed) {
+        careQuest.currentCount = (careQuest.currentCount || 0) + 1;
+        if (careQuest.currentCount >= (careQuest.targetCount || 2)) {
+          careQuest.completed = true;
+          state.koban = (state.koban || 0) + (careQuest.coins || 20);
+        }
+      }
+    }
+
     pet.mood = this.getPetMood(state);
+    this.checkAchievements(state);
     return { success: true, pet, evolution };
   }
 
@@ -470,6 +523,7 @@ export class PoyoriEngine {
         activeComp.level = pet.level || 1;
         activeComp.xp = pet.xp || 0;
       }
+      this.syncDiscoveredCreatures(state);
       return {
         evolved: true,
         previousId: prevId,
@@ -479,24 +533,137 @@ export class PoyoriEngine {
       };
     }
 
+    this.syncDiscoveredCreatures(state);
     return { evolved: false };
   }
 
   /**
-   * Evaluates dominant educational branch
+   * Resolves any legacy alias creature ID (e.g. 'denki_tamago', 'pikoneko') to its
+   * canonical 36-creature Zukan ID (e.g. 'coding_tamago', 'coding_baby').
+   */
+  static resolveCanonicalCreatureId(creatureId) {
+    if (!creatureId || !CREATURES[creatureId]) return creatureId;
+    const creature = CREATURES[creatureId];
+    if (!creature.isAlias) return creature.id;
+    const canonical = Object.values(CREATURES).find(
+      c => !c.isAlias && c.spriteKey === creature.spriteKey && c.stage === creature.stage
+    ) || Object.values(CREATURES).find(
+      c => !c.isAlias && c.spriteKey === creature.spriteKey
+    );
+    return canonical ? canonical.id : creature.id;
+  }
+
+  /**
+   * Synchronizes state.stats.evolutionsDiscovered with the active pet, all roster
+   * companions, and canonical Zukan IDs so unlocked Stage 1+ forms always show in Glossary.
+   */
+  static syncDiscoveredCreatures(state) {
+    if (!state) return [];
+    state.stats = state.stats || {};
+    state.stats.evolutionsDiscovered = Array.isArray(state.stats.evolutionsDiscovered)
+      ? state.stats.evolutionsDiscovered
+      : [];
+    const discovered = state.stats.evolutionsDiscovered;
+
+    const addId = (id) => {
+      if (id && CREATURES[id] && !discovered.includes(id)) {
+        discovered.push(id);
+      }
+    };
+
+    // 1. Collect active pet and roster companions
+    const companions = [];
+    if (state.pet && state.pet.creatureId) {
+      companions.push({ creatureId: state.pet.creatureId, stage: state.pet.stage });
+    }
+    if (Array.isArray(state.roster)) {
+      for (const comp of state.roster) {
+        if (comp && comp.creatureId) {
+          companions.push({ creatureId: comp.creatureId, stage: comp.stage });
+        }
+      }
+    }
+
+    // If user chose a non-coding starter in tutorial, remove leftover unchosen default 'denki_tamago'
+    const hasCodingOrDenkiPet = companions.some(
+      c => c.creatureId === 'denki_tamago' || c.creatureId === 'coding_tamago' || CREATURES[c.creatureId]?.branch === 'coding' || CREATURES[c.creatureId]?.branch === 'denki'
+    );
+    if (!hasCodingOrDenkiPet && discovered.length === 1 && discovered[0] === 'denki_tamago') {
+      discovered.length = 0;
+    }
+
+    // 2. Ensure every owned/active companion and its lineage stages up to current stage are unlocked
+    for (const comp of companions) {
+      addId(comp.creatureId);
+      const canonicalId = this.resolveCanonicalCreatureId(comp.creatureId);
+      addId(canonicalId);
+      const canonicalMeta = CREATURES[canonicalId];
+      if (canonicalMeta && canonicalMeta.branch) {
+        const maxStage = Math.max(1, comp.stage || canonicalMeta.stage || 1);
+        for (let s = 1; s <= maxStage; s++) {
+          const stageCreature = Object.values(CREATURES).find(
+            c => !c.isAlias && c.branch === canonicalMeta.branch && c.stage === s && (s < 6 || canonicalMeta.isKomyo)
+          );
+          if (stageCreature) addId(stageCreature.id);
+        }
+      }
+    }
+
+    // 3. Map any already-discovered alias IDs to their canonical Zukan IDs
+    for (const id of [...discovered]) {
+      const canonicalId = this.resolveCanonicalCreatureId(id);
+      addId(canonicalId);
+    }
+
+    return discovered;
+  }
+
+  /**
+   * Checks whether a creature is unlocked/discovered in the Zukan Glossary
+   */
+  static isCreatureDiscovered(state, creatureId) {
+    if (!state || !creatureId) return false;
+    const discovered = this.syncDiscoveredCreatures(state);
+    const canonicalId = this.resolveCanonicalCreatureId(creatureId);
+    return discovered.includes(creatureId) || discovered.includes(canonicalId);
+  }
+
+  /**
+   * Evaluates dominant educational branch across all 6 disciplines
    */
   static determineDominantBranch(state) {
+    const edu = (state && state.stats && state.stats.totalMinutesEdu) || {};
     // If in hardcore mode and excessive distraction/neglect
     if (state.settings.consequenceMode === 'hardcore') {
-      const totalEdu = (state.stats.totalMinutesEdu.denki || 0) +
-                       (state.stats.totalMinutesEdu.chishiki || 0) +
-                       (state.stats.totalMinutesEdu.monogatari || 0);
+      const totalEdu = (edu.denki || 0) +
+                       (edu.chishiki || 0) +
+                       (edu.monogatari || 0) +
+                       (edu.creative || 0) +
+                       (edu.gaming || 0) +
+                       (edu.personal || 0);
       if (state.stats.totalMinutesDistraction > totalEdu * 2 && state.stats.totalMinutesDistraction > 30) {
         return 'gutara';
       }
     }
 
-    const { denki = 0, chishiki = 0, monogatari = 0 } = state.stats.totalMinutesEdu;
+    const {
+      denki = 0,
+      chishiki = 0,
+      monogatari = 0,
+      creative = 0,
+      gaming = 0,
+      personal = 0
+    } = edu;
+
+    const legacyMax = Math.max(denki, chishiki, monogatari);
+    const newMax = Math.max(creative, gaming, personal);
+
+    if (newMax > legacyMax && newMax > 0) {
+      if (creative >= gaming && creative >= personal) return 'creative';
+      if (gaming >= creative && gaming >= personal) return 'gaming';
+      return 'personal';
+    }
+
     if (denki >= chishiki && denki >= monogatari) return 'denki';
     if (chishiki >= denki && chishiki >= monogatari) return 'chishiki';
     return 'monogatari';
@@ -543,6 +710,7 @@ export class PoyoriEngine {
         activeComp.name = pet.name;
         activeComp.stage = 6;
       }
+      this.syncDiscoveredCreatures(state);
       return {
         evolved: true,
         isKomyo: true,
@@ -555,7 +723,24 @@ export class PoyoriEngine {
   }
 
   /**
-   * Completes a task, awards reward items & pixel coins
+   * Pins an active task to the player's HUD and Focus Session
+   */
+  static pinTask(state, taskId) {
+    if (!state) return { success: false, reason: 'no_state' };
+    if (!taskId) {
+      state.activeTaskId = null;
+      if (state.focusSession) state.focusSession.pinnedTaskId = null;
+      return { success: true, pinnedTaskId: null };
+    }
+    const task = Array.isArray(state.tasks) ? state.tasks.find(t => t.id === taskId && !t.completed) : null;
+    if (!task) return { success: false, reason: 'task_not_found' };
+    state.activeTaskId = task.id;
+    if (state.focusSession) state.focusSession.pinnedTaskId = task.id;
+    return { success: true, pinnedTaskId: task.id, task };
+  }
+
+  /**
+   * Completes a task, awards reward items & pixel coins (boosted by Kizuna >= 80)
    */
   static completeTask(state, taskId) {
     const task = state.tasks.find(t => t.id === taskId);
@@ -563,9 +748,15 @@ export class PoyoriEngine {
 
     task.completed = true;
     state.stats.totalTasksDone++;
+    this.recordDailyHistory(state, { tasksDone: 1 });
     
+    // Apply Kizuna High-Bond multiplier (1.2x when Kizuna >= 80, 1.0x otherwise)
+    const bondMult = this.getBondMultiplier(state);
+    const coinsEarned = Math.round((task.coins || 10) * bondMult);
+    const xpEarned = Math.round(25 * bondMult);
+
     // Award coins
-    state.koban = (state.koban || 0) + (task.coins || 10);
+    state.koban = (state.koban || 0) + coinsEarned;
 
     // Award item reward
     if (task.reward && FOOD_ITEMS[task.reward]) {
@@ -573,20 +764,31 @@ export class PoyoriEngine {
     }
 
     // Boost Kizuna and XP
-    state.pet.xp += 25;
+    state.pet.xp += xpEarned;
+    state.pet.level = this.calculateLevel(state.pet.xp);
     state.pet.kizuna = Math.min(100, state.pet.kizuna + 5);
 
+    if (state.activeTaskId === taskId) {
+      state.activeTaskId = null;
+    }
+    if (state.focusSession && state.focusSession.pinnedTaskId === taskId) {
+      state.focusSession.pinnedTaskId = null;
+    }
+
     // Update daily quests
-    const taskQuest = state.dailyQuests.find(q => q.id === 'quest-task');
-    if (taskQuest && !taskQuest.completed) {
-      taskQuest.currentCount = (taskQuest.currentCount || 0) + 1;
-      if (taskQuest.currentCount >= taskQuest.targetCount) {
-        taskQuest.completed = true;
-        state.koban += taskQuest.coins;
+    if (Array.isArray(state.dailyQuests)) {
+      const taskQuest = state.dailyQuests.find(q => q.id === 'quest-task');
+      if (taskQuest && !taskQuest.completed) {
+        taskQuest.currentCount = (taskQuest.currentCount || 0) + 1;
+        if (taskQuest.currentCount >= taskQuest.targetCount) {
+          taskQuest.completed = true;
+          state.koban += taskQuest.coins;
+        }
       }
     }
 
-    return { success: true, task, reward: task.reward, coins: task.coins };
+    this.checkAchievements(state);
+    return { success: true, task, reward: task.reward, coins: coinsEarned, xpEarned, bondMultiplier: bondMult };
   }
 
   /**
@@ -664,11 +866,41 @@ export class PoyoriEngine {
     // All 5 retro screen palettes unlocked
     state.pet.unlockedPalettes = ['rpg_parchment', 'classic_lcd', 'gameboy_pocket', 'cyber_neon', 'sakura_retro'];
 
+    // All console hardware shell skins unlocked
+    if (typeof CONSOLE_SKINS !== 'undefined') {
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+    }
+
     // All creature color theme palettes unlocked
     if (typeof CREATURE_THEMES !== 'undefined') {
       state.pet.unlockedThemes = Object.keys(CREATURE_THEMES);
       if (Array.isArray(state.roster)) {
         state.roster.forEach(c => { c.unlockedThemes = Object.keys(CREATURE_THEMES); });
+      }
+    }
+
+    // All 8 Achievement Medals unlocked & Flow Streak advanced
+    if (typeof ACHIEVEMENTS !== 'undefined') {
+      state.stats.unlockedAchievements = Object.keys(ACHIEVEMENTS);
+    }
+    state.stats.flowStreak = Math.max(state.stats.flowStreak || 0, 5);
+    state.stats.bestFlowStreak = Math.max(state.stats.bestFlowStreak || 0, 5);
+    state.stats.totalFocusSessions = Math.max(state.stats.totalFocusSessions || 0, 12);
+
+    // Seed 7-day productivity analytics history if empty so charts are populated
+    state.stats.dailyHistory = state.stats.dailyHistory || {};
+    const sampleMins = [35, 50, 40, 65, 45, 75, 60];
+    const sampleTasks = [2, 4, 3, 5, 3, 6, 4];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 86400000);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      if (!state.stats.dailyHistory[key] || (!state.stats.dailyHistory[key].studyMinutes && !state.stats.dailyHistory[key].focusMinutes)) {
+        state.stats.dailyHistory[key] = {
+          studyMinutes: sampleMins[6 - i],
+          focusMinutes: Math.round(sampleMins[6 - i] * 0.7),
+          tasksDone: sampleTasks[6 - i],
+          xpEarned: sampleMins[6 - i] * 3
+        };
       }
     }
 
@@ -714,6 +946,7 @@ export class PoyoriEngine {
       activeComp.level = state.pet.level || 1;
       activeComp.xp = state.pet.xp || 0;
     }
+    this.syncDiscoveredCreatures(state);
 
     state.pet.mood = this.getPetMood(state);
     return { success: true, creature, pet: state.pet };
@@ -971,22 +1204,86 @@ export class PoyoriEngine {
   }
 
   /**
-   * Starts a focused study / work Pomodoro session with chosen discipline
+   * Starts a focused study / work Pomodoro session with chosen discipline, optional pinned task, and Focus Shield
    */
-  static startFocusSession(state, { discipline = 'coding', durationMinutes = 25 } = {}) {
+  static startFocusSession(state, { discipline = 'coding', durationMinutes = 25, pinnedTaskId = undefined, focusShield = undefined } = {}) {
     if (!state) return { success: false, reason: 'no_state' };
-    const durationSeconds = Math.max(1, parseInt(durationMinutes, 10) || 25) * 60;
+    const cleanMins = Math.max(1, parseInt(durationMinutes, 10) || 25);
+    const durationSeconds = cleanMins * 60;
     const now = Date.now();
+    const resolvedTaskId = pinnedTaskId !== undefined ? pinnedTaskId : (state.activeTaskId || null);
+    if (resolvedTaskId) {
+      state.activeTaskId = resolvedTaskId;
+    }
+    const resolvedShield = focusShield !== undefined ? !!focusShield : !!(state.settings && state.settings.focusShieldEnabled);
     state.focusSession = {
       isActive: true,
       discipline: discipline,
+      durationMinutes: cleanMins,
       durationSeconds: durationSeconds,
       remainingSeconds: durationSeconds,
       distractionsCount: 0,
+      pinnedTaskId: resolvedTaskId,
+      focusShield: resolvedShield,
       startTime: now,
+      endsAt: now + durationSeconds * 1000,
       lastTickAt: now
     };
     return { success: true, session: state.focusSession };
+  }
+
+  /**
+   * Checks if a domain should be intercepted by Focus Shield during an active Focus Session
+   */
+  static isFocusShieldBlocked(domain, state) {
+    if (!domain || !state || !state.focusSession || !state.focusSession.isActive) return false;
+    const shieldActive = Boolean(state.focusSession.focusShield || (state.settings && state.settings.focusShieldEnabled));
+    if (!shieldActive) return false;
+
+    const cleanHost = String(domain).toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].split(':')[0];
+    if (!cleanHost) return false;
+
+    const distractingSites = [
+      'youtube.com', 'reddit.com', 'tiktok.com', 'twitter.com', 'x.com',
+      'instagram.com', 'facebook.com', 'netflix.com', 'twitch.tv', 'pinterest.com',
+      'bilibili.com', 'discord.com', 'weibo.com', '9gag.com', 'buzzfeed.com'
+    ];
+    if (distractingSites.some(d => cleanHost === d || cleanHost.endsWith('.' + d))) {
+      return true;
+    }
+    if (this.classifyDomain(cleanHost, state) === 'distracting') {
+      return true;
+    }
+    if (this.isBlocked(cleanHost, state) || this.isNsfwDomain(cleanHost)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Emergency Break Focus Shield action: disables shield for the current session at the cost of 15 Genki
+   */
+  static breakFocusShield(state) {
+    if (!state) return { success: false, reason: 'no_state' };
+    if (state.focusSession) {
+      state.focusSession.focusShield = false;
+      state.focusSession.distractionsCount = (state.focusSession.distractionsCount || 0) + 1;
+    }
+    if (state.settings) {
+      state.settings.focusShieldEnabled = false;
+    }
+    if (state.pet) {
+      state.pet.genki = Math.max(0, (state.pet.genki || 0) - 15);
+      state.pet.mood = this.getPetMood(state);
+    }
+    if (state.stats) {
+      state.stats.flowStreak = 0;
+    }
+    return {
+      success: true,
+      genkiPenalty: 15,
+      remainingGenki: state.pet ? state.pet.genki : 0
+    };
   }
 
   /**
@@ -1040,10 +1337,11 @@ export class PoyoriEngine {
       };
     }
 
-    // On-topic browsing advances timer and awards bonus XP
+    // On-topic browsing advances timer and awards bonus XP (boosted by Kizuna >= 80)
     session.remainingSeconds = Math.max(0, session.remainingSeconds - elapsedSeconds);
     session.lastTickAt = Date.now();
-    const bonusXp = Math.max(1, Math.round(elapsedSeconds * 0.25));
+    const bondMult = this.getBondMultiplier(state);
+    const bonusXp = Math.max(1, Math.round(elapsedSeconds * 0.25 * bondMult));
     state.pet.xp = (state.pet.xp || 0) + bonusXp;
     state.pet.level = this.calculateLevel(state.pet.xp);
 
@@ -1060,35 +1358,278 @@ export class PoyoriEngine {
    */
   static getFocusNudge(state, discipline = 'coding') {
     const petName = state?.pet?.name || 'Poyori';
-    const discMeta = DOMAIN_PRESETS[discipline] || { name: 'Focus' };
-    const disciplineName = discMeta.name || discipline;
+    const branchMeta = (BRANCHES && BRANCHES[discipline]) || DOMAIN_PRESETS[discipline] || { name: 'Focus' };
+    const disciplineName = branchMeta.name || (discipline.charAt(0).toUpperCase() + discipline.slice(1));
     return `${petName} glances up curiously. This website doesn't look like ${disciplineName} focus study!`;
   }
 
   /**
-   * Completes focus session successfully and awards Koban & bonus XP
+   * Completes focus session successfully and awards duration-scaled Koban & XP + Zero-Distraction Flow 1.5x Bonus
    */
   static completeFocusSession(state) {
     if (!state || !state.focusSession || !state.focusSession.isActive) {
       return { success: false, reason: 'no_active_session' };
     }
-    state.focusSession.isActive = false;
-    state.focusSession.remainingSeconds = 0;
-    
-    // Reward: 50 Koban + 150 XP bonus
-    const kobanReward = 50;
-    const xpReward = 150;
+    const session = state.focusSession;
+    session.isActive = false;
+    session.remainingSeconds = 0;
+
+    const durationMinutes = session.durationMinutes || Math.max(1, Math.round((session.durationSeconds || 1500) / 60));
+    const isFlowState = (session.distractionsCount || 0) === 0;
+    const flowMultiplier = isFlowState ? 1.5 : 1.0;
+    const bondMultiplier = this.getBondMultiplier(state);
+
+    // Base rewards scale proportionally with duration (25m = 50 Koban, 150 XP)
+    const baseKoban = Math.max(20, Math.round(durationMinutes * 2));
+    const baseXp = Math.max(60, Math.round(durationMinutes * 6));
+    const kobanReward = Math.round(baseKoban * flowMultiplier * bondMultiplier);
+    const xpReward = Math.round(baseXp * flowMultiplier * bondMultiplier);
+
     state.koban = (state.koban || 0) + kobanReward;
     state.pet.xp = (state.pet.xp || 0) + xpReward;
     state.pet.level = this.calculateLevel(state.pet.xp);
-    state.pet.kizuna = Math.min(100, (state.pet.kizuna || 0) + 10);
+    state.pet.kizuna = Math.min(100, (state.pet.kizuna || 0) + (isFlowState ? 12 : 8));
+
+    // Track discipline study minutes & focus stats
+    state.stats = state.stats || {};
+    state.stats.totalFocusSessions = (state.stats.totalFocusSessions || 0) + 1;
+    state.stats.totalFocusMinutes = (state.stats.totalFocusMinutes || 0) + durationMinutes;
+    if (isFlowState) {
+      state.stats.flowStreak = (state.stats.flowStreak || 0) + 1;
+      state.stats.bestFlowStreak = Math.max(state.stats.bestFlowStreak || 0, state.stats.flowStreak);
+    } else {
+      state.stats.flowStreak = 0;
+    }
+
+    const disc = session.discipline || 'coding';
+    state.stats.totalMinutesEdu = state.stats.totalMinutesEdu || {};
+    state.stats.totalMinutesEdu[disc] = (state.stats.totalMinutesEdu[disc] || 0) + durationMinutes;
+    const branchAlias = { coding: 'denki', research: 'chishiki', literature: 'monogatari', denki: 'coding', chishiki: 'research', monogatari: 'literature' };
+    if (branchAlias[disc]) {
+      state.stats.totalMinutesEdu[branchAlias[disc]] = (state.stats.totalMinutesEdu[branchAlias[disc]] || 0) + durationMinutes;
+    }
+
+    this.recordDailyHistory(state, { focusMinutes: durationMinutes, eduMinutes: durationMinutes, sessionsCompleted: 1 });
+
+    // Advance quest-focus daily quest
+    if (Array.isArray(state.dailyQuests)) {
+      const focusQuest = state.dailyQuests.find(q => q.id === 'quest-focus');
+      if (focusQuest && !focusQuest.completed) {
+        focusQuest.currentCount = (focusQuest.currentCount || 0) + 1;
+        focusQuest.currentMinutes = (focusQuest.currentMinutes || 0) + durationMinutes;
+        if (focusQuest.currentCount >= (focusQuest.targetCount || 1) || focusQuest.currentMinutes >= (focusQuest.targetMinutes || 20)) {
+          focusQuest.completed = true;
+          state.koban += (focusQuest.coins || 30);
+        }
+      }
+    }
+
+    const achievements = this.checkAchievements(state);
+    const evolution = this.checkEvolution(state);
 
     return {
       success: true,
       kobanReward,
       xpReward,
+      baseKoban,
+      baseXp,
+      isFlowState,
+      flowMultiplier,
+      bondMultiplier,
+      flowStreak: state.stats.flowStreak,
+      newlyUnlockedAchievements: achievements.newlyUnlocked,
+      evolution,
       session: state.focusSession
     };
+  }
+
+  /**
+   * Records daily productivity metrics keyed by local YYYY-MM-DD
+   */
+  static recordDailyHistory(state, delta = {}, dateStr = null) {
+    if (!state) return;
+    state.stats = state.stats || {};
+    state.stats.dailyHistory = state.stats.dailyHistory || {};
+    const dayKey = dateStr || this.getLocalDateString();
+    const entry = state.stats.dailyHistory[dayKey] || {
+      eduMinutes: 0,
+      focusMinutes: 0,
+      tasksDone: 0,
+      sessionsCompleted: 0,
+      distractions: 0
+    };
+    if (delta.eduMinutes) entry.eduMinutes = Math.round((entry.eduMinutes + delta.eduMinutes) * 10) / 10;
+    if (delta.focusMinutes) entry.focusMinutes = Math.round((entry.focusMinutes + delta.focusMinutes) * 10) / 10;
+    if (delta.tasksDone) entry.tasksDone = (entry.tasksDone || 0) + delta.tasksDone;
+    if (delta.sessionsCompleted) entry.sessionsCompleted = (entry.sessionsCompleted || 0) + delta.sessionsCompleted;
+    if (delta.distractions) entry.distractions = (entry.distractions || 0) + delta.distractions;
+    state.stats.dailyHistory[dayKey] = entry;
+
+    // Keep last 14 days to prevent storage bloat
+    const keys = Object.keys(state.stats.dailyHistory).sort();
+    while (keys.length > 14) {
+      const oldest = keys.shift();
+      delete state.stats.dailyHistory[oldest];
+    }
+    return entry;
+  }
+
+  /**
+   * Returns 7-day productivity chart series and 6-branch discipline breakdown
+   */
+  static getSevenDayAnalytics(state, refDate = new Date()) {
+    const history = (state && state.stats && state.stats.dailyHistory) || {};
+    const days = [];
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(refDate);
+      d.setDate(d.getDate() - i);
+      const key = this.getLocalDateString(d);
+      const item = history[key] || { eduMinutes: 0, focusMinutes: 0, tasksDone: 0, sessionsCompleted: 0, distractions: 0 };
+      days.push({
+        date: key,
+        label: dayNames[d.getDay()],
+        eduMinutes: Math.round(item.eduMinutes || 0),
+        focusMinutes: Math.round(item.focusMinutes || 0),
+        tasksDone: item.tasksDone || 0,
+        sessionsCompleted: item.sessionsCompleted || 0,
+        distractions: item.distractions || 0
+      });
+    }
+
+    const edu = (state && state.stats && state.stats.totalMinutesEdu) || {};
+    const branchMinutes = {
+      coding: Math.round(Math.max(edu.coding || 0, edu.denki || 0)),
+      creative: Math.round(edu.creative || 0),
+      literature: Math.round(Math.max(edu.literature || 0, edu.monogatari || 0)),
+      research: Math.round(Math.max(edu.research || 0, edu.chishiki || 0)),
+      gaming: Math.round(edu.gaming || 0),
+      personal: Math.round(edu.personal || 0)
+    };
+    const totalBranchMinutes = Object.values(branchMinutes).reduce((acc, v) => acc + v, 0);
+
+    return {
+      days,
+      branchMinutes,
+      totalBranchMinutes,
+      totalFocusSessions: (state && state.stats && state.stats.totalFocusSessions) || 0,
+      totalFocusMinutes: (state && state.stats && state.stats.totalFocusMinutes) || 0,
+      flowStreak: (state && state.stats && state.stats.flowStreak) || 0,
+      bestFlowStreak: (state && state.stats && state.stats.bestFlowStreak) || 0
+    };
+  }
+
+  /**
+   * Evaluates and unlocks Productivity & Care Achievement Medals, awarding bonus Koban
+   */
+  static checkAchievements(state) {
+    if (!state || !state.stats || !ACHIEVEMENTS) return { newlyUnlocked: [] };
+    state.stats.unlockedAchievements = Array.isArray(state.stats.unlockedAchievements) ? state.stats.unlockedAchievements : [];
+    const unlocked = state.stats.unlockedAchievements;
+    const newlyUnlocked = [];
+
+    const edu = state.stats.totalMinutesEdu || {};
+    const totalStudyMins = Math.max(edu.coding || 0, edu.denki || 0) +
+      (edu.creative || 0) +
+      Math.max(edu.literature || 0, edu.monogatari || 0) +
+      Math.max(edu.research || 0, edu.chishiki || 0) +
+      (edu.gaming || 0) +
+      (edu.personal || 0);
+
+    const conditions = {
+      first_hatch: Boolean(state.pet && (state.pet.stage >= 2 || state.pet.isHatched)),
+      flow_initiate: Boolean((state.stats.bestFlowStreak || 0) >= 1 || (state.stats.flowStreak || 0) >= 1),
+      flow_master: Boolean((state.stats.bestFlowStreak || 0) >= 3 || (state.stats.flowStreak || 0) >= 3),
+      task_centurion: Boolean((state.stats.totalTasksDone || 0) >= 10),
+      deep_scholar: Boolean(totalStudyMins >= 120 || (state.stats.totalFocusMinutes || 0) >= 120),
+      soulmate_bond: Boolean(state.pet && (state.pet.kizuna || 0) >= 80),
+      streak_guardian: Boolean((state.stats.currentStreak || 0) >= 7 || (state.stats.bestStreak || 0) >= 7),
+      spirit_collector: Boolean(Array.isArray(state.stats.evolutionsDiscovered) && state.stats.evolutionsDiscovered.length >= 5)
+    };
+
+    for (const [id, met] of Object.entries(conditions)) {
+      if (met && !unlocked.includes(id) && ACHIEVEMENTS[id]) {
+        unlocked.push(id);
+        const medal = ACHIEVEMENTS[id];
+        state.koban = (state.koban || 0) + (medal.rewardKoban || 25);
+        newlyUnlocked.push(medal);
+      }
+    }
+
+    // Automatically unlock any Console Shell Skins linked to unlocked achievements
+    if (state.pet && CONSOLE_SKINS) {
+      state.pet.unlockedSkins = Array.isArray(state.pet.unlockedSkins) ? state.pet.unlockedSkins : ['classic_wood'];
+      for (const skin of Object.values(CONSOLE_SKINS)) {
+        if (skin.unlockAchievementId && unlocked.includes(skin.unlockAchievementId) && !state.pet.unlockedSkins.includes(skin.id)) {
+          state.pet.unlockedSkins.push(skin.id);
+        }
+      }
+    }
+
+    return { newlyUnlocked, unlockedAchievements: unlocked };
+  }
+
+  /**
+   * Purchases or unlocks a Handheld Console Shell Skin with Koban
+   */
+  static unlockConsoleSkin(state, skinId) {
+    if (!state || !state.pet || !CONSOLE_SKINS || !CONSOLE_SKINS[skinId]) {
+      return { success: false, reason: 'invalid_skin' };
+    }
+    state.pet.unlockedSkins = Array.isArray(state.pet.unlockedSkins) ? state.pet.unlockedSkins : ['classic_wood'];
+    if (state.pet.unlockedSkins.includes(skinId)) {
+      return { success: true, alreadyOwned: true, skin: CONSOLE_SKINS[skinId] };
+    }
+    const skin = CONSOLE_SKINS[skinId];
+    const cost = skin.cost || 0;
+    if ((state.koban || 0) < cost) {
+      return { success: false, reason: 'insufficient_koban', cost, balance: state.koban || 0 };
+    }
+    state.koban = (state.koban || 0) - cost;
+    state.pet.unlockedSkins.push(skinId);
+    return { success: true, skin, cost, remainingKoban: state.koban };
+  }
+
+  /**
+   * Equips an unlocked Handheld Console Shell Skin
+   */
+  static setConsoleSkin(state, skinId) {
+    if (!state || !state.pet || !CONSOLE_SKINS || !CONSOLE_SKINS[skinId]) {
+      return { success: false, reason: 'invalid_skin' };
+    }
+    state.pet.unlockedSkins = Array.isArray(state.pet.unlockedSkins) ? state.pet.unlockedSkins : ['classic_wood'];
+    if (!state.pet.unlockedSkins.includes(skinId) && skinId !== 'classic_wood') {
+      return { success: false, reason: 'skin_locked' };
+    }
+    state.pet.consoleSkin = skinId;
+    return { success: true, consoleSkin: skinId, skin: CONSOLE_SKINS[skinId] };
+  }
+
+  /**
+   * Resolves the active Habitat Diorama phase ('morning' | 'day' | 'sunset' | 'night')
+   * Supports 'auto' (real local clock) or manual override in state.settings.habitatTheme
+   */
+  static getHabitatPhase(state, refDate = new Date()) {
+    const manual = state && state.settings && state.settings.habitatTheme;
+    if (manual && manual !== 'auto' && ['morning', 'day', 'sunset', 'night'].includes(manual)) {
+      return manual;
+    }
+    const hour = refDate instanceof Date ? refDate.getHours() : new Date().getHours();
+    if (hour >= 5 && hour < 10) return 'morning';
+    if (hour >= 10 && hour < 17) return 'day';
+    if (hour >= 17 && hour < 20) return 'sunset';
+    return 'night';
+  }
+
+  /**
+   * Sets the Habitat Diorama backdrop preference ('auto' | 'morning' | 'day' | 'sunset' | 'night')
+   */
+  static setHabitatTheme(state, themeKey) {
+    if (!state || !state.settings) return { success: false, reason: 'no_settings' };
+    const allowed = ['auto', 'morning', 'day', 'sunset', 'night'];
+    if (!allowed.includes(themeKey)) return { success: false, reason: 'invalid_habitat' };
+    state.settings.habitatTheme = themeKey;
+    return { success: true, habitatTheme: themeKey, resolvedPhase: this.getHabitatPhase(state) };
   }
 
   /**
@@ -1182,6 +1723,7 @@ export class PoyoriEngine {
     state.pet.stage = companion.stage || state.pet.stage;
     state.pet.level = companion.level || state.pet.level;
     if (companion.theme) state.pet.theme = companion.theme;
+    if (companion.accessory !== undefined) state.pet.accessory = companion.accessory;
 
     return { success: true, pet: state.pet };
   }

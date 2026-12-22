@@ -3,11 +3,31 @@
  * Manages active tab time tracking, idle detection, tick alarms, and streak calculations.
  */
 
-import { getState, saveState } from '../shared/storage.js';
+import { getState, updateState } from '../shared/storage.js';
 import { PoyoriEngine } from '../shared/game-engine.js';
 
+const SESSION_KEY = 'poyori_active_tab';
 let activeDomain = null;
-let activeDomainStartTime = Date.now();
+let activeDomainStartTime = null;
+
+async function loadActiveTab() {
+  if (activeDomain && activeDomainStartTime) return;
+  try {
+    const res = await chrome.storage?.session?.get(SESSION_KEY);
+    if (res?.[SESSION_KEY]) {
+      activeDomain = res[SESSION_KEY].domain || null;
+      activeDomainStartTime = res[SESSION_KEY].startTime || null;
+    }
+  } catch (e) {}
+}
+
+async function saveActiveTab(domain, startTime) {
+  activeDomain = domain;
+  activeDomainStartTime = startTime;
+  try {
+    await chrome.storage?.session?.set({ [SESSION_KEY]: { domain, startTime } });
+  } catch (e) {}
+}
 
 // 1. Extension Lifecycle
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -30,14 +50,17 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
 // Helper to reliably detect active tab's domain even after service worker wake-up
 async function updateActiveDomain() {
+  await loadActiveTab();
   try {
     const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     const tab = tabs[0] || (await chrome.tabs.query({ active: true }))[0];
-    if (tab?.url && !tab.url.startsWith('chrome://') && !tab.url.includes('blocked/blocked.html')) {
+    if (tab?.url &&
+        !tab.url.startsWith('chrome:') && !tab.url.startsWith('chrome-extension:') &&
+        !tab.url.startsWith('about:') && !tab.url.startsWith('moz-extension:') &&
+        !tab.url.startsWith('edge:') && !tab.url.includes('blocked/blocked.html')) {
       const urlObj = new URL(tab.url);
-      if (urlObj.hostname !== activeDomain) {
-        activeDomain = urlObj.hostname;
-        activeDomainStartTime = Date.now();
+      if (urlObj.hostname && urlObj.hostname !== activeDomain) {
+        await saveActiveTab(urlObj.hostname, Date.now());
       }
     }
   } catch (e) {}
@@ -46,23 +69,14 @@ async function updateActiveDomain() {
 // 2. Alarm Listener
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name === 'poyori_tick') {
-    const state = await getState();
-    
-    // Update active domain in case service worker just started
     await updateActiveDomain();
 
-    // Process current active tab time
-    const flushed = flushBrowsingTime(state);
-
-    // Process pet vitals tick
-    const { changed, event } = PoyoriEngine.processTick(state);
-    
-    // Check daily streaks
-    PoyoriEngine.checkDailyStreak(state);
-
-    if (changed || event || flushed || (state.focusSession && state.focusSession.isActive)) {
-      await saveState(state);
-    }
+    await updateState(async (state) => {
+      const flushed = await flushBrowsingTime(state);
+      const { changed, event } = PoyoriEngine.processTick(state);
+      const streakChanged = PoyoriEngine.checkDailyStreak(state);
+      return Boolean(changed || event || flushed || streakChanged || (state.focusSession && state.focusSession.isActive));
+    });
   }
 });
 
@@ -81,38 +95,45 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 });
 
 async function handleTabChange(tab) {
+  await loadActiveTab();
   if (!tab || !tab.url || 
       tab.url.startsWith('chrome:') || tab.url.startsWith('chrome-extension:') ||
       tab.url.startsWith('about:') || tab.url.startsWith('moz-extension:') ||
       tab.url.startsWith('edge:') || tab.url.startsWith('opera:') ||
       tab.url.includes('blocked/blocked.html')) {
-    activeDomain = null;
+    await saveActiveTab(null, null);
     return;
   }
 
-  const state = await getState();
-  const flushed = flushBrowsingTime(state);
-  if (flushed) {
-    await saveState(state);
-  }
+  let latestState = null;
+  await updateState(async (state) => {
+    latestState = state;
+    return await flushBrowsingTime(state);
+  });
 
   try {
     const urlObj = new URL(tab.url);
-    activeDomain = urlObj.hostname;
-    activeDomainStartTime = Date.now();
+    await saveActiveTab(urlObj.hostname, Date.now());
 
     // Check if domain is blocked by NSFW filter or custom blocked sites
-    if (PoyoriEngine.isBlocked(activeDomain, state)) {
+    if (PoyoriEngine.isBlocked(activeDomain, latestState)) {
       const blockedUrl = chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(activeDomain));
       chrome.tabs.update(tab.id, { url: blockedUrl }).catch(() => {});
       return;
     }
+
+    // Check if domain is intercepted by active Focus Shield during a Focus Session
+    if (PoyoriEngine.isFocusShieldBlocked(activeDomain, latestState)) {
+      const shieldUrl = chrome.runtime.getURL('blocked/blocked.html?domain=' + encodeURIComponent(activeDomain) + '&reason=focus_shield');
+      chrome.tabs.update(tab.id, { url: shieldUrl }).catch(() => {});
+      return;
+    }
   } catch (e) {
-    activeDomain = null;
+    await saveActiveTab(null, null);
   }
 }
 
-function flushBrowsingTime(state) {
+async function flushBrowsingTime(state) {
   if (!activeDomain || !activeDomainStartTime) return false;
 
   const now = Date.now();
@@ -127,6 +148,9 @@ function flushBrowsingTime(state) {
     if (state.focusSession && state.focusSession.isActive) {
       const focusResult = PoyoriEngine.processFocusTick(state, activeDomain, durationSecs);
       state.focusSession.lastTickAt = now;
+      if (state.focusSession.endsAt) {
+        state.focusSession.remainingSeconds = Math.max(0, Math.ceil((state.focusSession.endsAt - now) / 1000));
+      }
       if (focusResult && focusResult.nudgeNeeded) {
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
           if (tabs[0]?.id) {
@@ -143,7 +167,7 @@ function flushBrowsingTime(state) {
       }
     }
 
-    activeDomainStartTime = now;
+    await saveActiveTab(activeDomain, now);
 
     if (result && result.evolved) {
       // Notify active tab of evolution
@@ -162,20 +186,24 @@ function flushBrowsingTime(state) {
 
 // 4. Idle Detection
 chrome.idle.onStateChanged.addListener(async (newState) => {
-  const state = await getState();
+  await loadActiveTab();
   if (newState === 'idle' || newState === 'locked') {
-    flushBrowsingTime(state);
-    activeDomain = null;
-    activeDomainStartTime = null;
-    state.pet.isSleeping = true;
-    await saveState(state);
+    await updateState(async (state) => {
+      await flushBrowsingTime(state);
+      await saveActiveTab(null, null);
+      state.pet.isSleeping = true;
+      return true;
+    });
   } else if (newState === 'active') {
-    activeDomainStartTime = Date.now();
-    // If not bedtime and not in pocket mode, wake pet up
-    if (!state.settings?.pocketMode && !PoyoriEngine.isBedtime(state.settings.bedtimeStart, state.settings.bedtimeEnd)) {
-      state.pet.isSleeping = false;
-      await saveState(state);
-    }
+    await saveActiveTab(activeDomain, Date.now());
+    await updateState((state) => {
+      // If not bedtime and not in pocket mode, wake pet up
+      if (!state.settings?.pocketMode && !PoyoriEngine.isBedtime(state.settings.bedtimeStart, state.settings.bedtimeEnd)) {
+        state.pet.isSleeping = false;
+        return true;
+      }
+      return false;
+    });
   }
 });
 

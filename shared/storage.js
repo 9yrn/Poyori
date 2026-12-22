@@ -93,6 +93,23 @@ export async function saveState(state) {
   });
 }
 
+let updateQueue = Promise.resolve();
+
+/**
+ * Atomically reads the latest state, runs mutator(state), and saves unless mutator returns false.
+ * Serializes writes within the same context to prevent stale-state overwrites.
+ */
+export function updateState(mutator) {
+  const run = async () => {
+    const state = await getState();
+    const shouldSave = await mutator(state);
+    if (shouldSave === false) return state;
+    return saveState(state);
+  };
+  updateQueue = updateQueue.then(run, run);
+  return updateQueue;
+}
+
 /**
  * Updates specific properties on the pet object and saves immediately.
  *
@@ -100,9 +117,9 @@ export async function saveState(state) {
  * @returns {Promise<Object>} The newly saved state.
  */
 export async function updatePet(petUpdates) {
-  const state = await getState();
-  state.pet = { ...state.pet, ...petUpdates };
-  return saveState(state);
+  return updateState((state) => {
+    state.pet = { ...state.pet, ...petUpdates };
+  });
 }
 
 /**
@@ -126,15 +143,17 @@ export function subscribeState(callback) {
 }
 
 /**
- * Recursively merges source properties into target.
+ * Recursively merges source properties into target without mutating source.
  * Preserves nested default configuration when user state is loaded.
  */
 function deepMerge(target, source) {
+  const out = target || {};
   for (const key of Object.keys(source)) {
-    if (source[key] instanceof Object && !Array.isArray(source[key]) && target[key]) {
-      Object.assign(source[key], deepMerge(target[key], source[key]));
+    if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key]) && out[key] && typeof out[key] === 'object' && !Array.isArray(out[key])) {
+      out[key] = deepMerge(out[key], source[key]);
+    } else {
+      out[key] = source[key];
     }
   }
-  Object.assign(target || {}, source);
-  return target;
+  return out;
 }

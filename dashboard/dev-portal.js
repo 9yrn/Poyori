@@ -5,7 +5,7 @@
  */
 
 import { getState, saveState } from '../shared/storage.js';
-import { CREATURES, STAGES, FOOD_ITEMS, ACCESSORIES, PALETTES, CREATURE_THEMES, DEFAULT_STATE } from '../shared/constants.js';
+import { CREATURES, STAGES, FOOD_ITEMS, ACCESSORIES, PALETTES, CREATURE_THEMES, CONSOLE_SKINS, HABITAT_THEMES, ACHIEVEMENTS, DEFAULT_STATE } from '../shared/constants.js';
 import { PoyoriEngine } from '../shared/game-engine.js';
 import { getCreatureSprite } from '../content/sprites.js';
 import { getPixelIconHtml, getPixelIconUrl } from '../shared/pixel-icons.js';
@@ -61,6 +61,8 @@ async function initDevPortal() {
   // Set up 9-bit pixel icons in cards
   document.getElementById('dev-icon-header').innerHTML = getPixelIconHtml('gear', 22);
   document.getElementById('icon-god-mode').innerHTML = getPixelIconHtml('star', 16);
+  const iconImmersion = document.getElementById('icon-immersion');
+  if (iconImmersion) iconImmersion.innerHTML = getPixelIconHtml('handheld_device', 16);
   document.getElementById('icon-morpher').innerHTML = getPixelIconHtml('book_zukan', 16);
   document.getElementById('icon-economy').innerHTML = getPixelIconHtml('coin', 16);
   document.getElementById('icon-food').innerHTML = getPixelIconHtml('apple', 16);
@@ -70,6 +72,7 @@ async function initDevPortal() {
   document.getElementById('icon-security').innerHTML = getPixelIconHtml('shield_cross', 16);
 
   setupCreatureMorpher();
+  setupImmersionControls();
   setupEconomyControls();
   setupFoodControls();
   setupVitalsControls();
@@ -167,6 +170,110 @@ function setupCreatureMorpher() {
       await saveState(state);
       updateDisplay();
       logDev('Unlocked all 6 creature color theme palettes for active pet and roster!');
+    });
+  }
+
+  const btnUnlockSkins = document.getElementById('btn-unlock-all-skins');
+  if (btnUnlockSkins) {
+    btnUnlockSkins.addEventListener('click', async () => {
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      audioSynth.shinkaFanfare();
+      await saveState(state);
+      updateDisplay();
+      logDev('Unlocked all 4 Handheld Console Hardware Shell Skins!');
+    });
+  }
+
+  const btnUnlockAchievements = document.getElementById('btn-unlock-all-achievements');
+  if (btnUnlockAchievements) {
+    btnUnlockAchievements.addEventListener('click', async () => {
+      state.stats = state.stats || {};
+      state.stats.unlockedAchievements = Object.keys(ACHIEVEMENTS);
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      state.pet.unlockedAccessories = Object.keys(ACCESSORIES);
+      audioSynth.shinkaFanfare();
+      await saveState(state);
+      updateDisplay();
+      logDev('Unlocked all 8 Achievement Medals & milestone rewards!');
+    });
+  }
+}
+
+/**
+ * 1B. V3 Immersion, Shell Skins, Habitat & Flow Engine Controls
+ */
+function setupImmersionControls() {
+  const skinSelect = document.getElementById('dev-select-skin');
+  if (skinSelect) {
+    skinSelect.value = state.pet?.consoleSkin || 'classic_wood';
+    skinSelect.addEventListener('change', async () => {
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      PoyoriEngine.setConsoleSkin(state, skinSelect.value);
+      audioSynth.chirp();
+      await saveState(state);
+      logDev('Switched Console Hardware Shell Skin to: ' + skinSelect.value);
+    });
+  }
+
+  const habitatSelect = document.getElementById('dev-select-habitat');
+  if (habitatSelect) {
+    habitatSelect.value = state.settings?.habitatTheme || 'auto';
+    habitatSelect.addEventListener('change', async () => {
+      PoyoriEngine.setHabitatTheme(state, habitatSelect.value);
+      audioSynth.chirp();
+      await saveState(state);
+      logDev('Switched Living Habitat Diorama Backdrop to: ' + habitatSelect.value);
+    });
+  }
+
+  const btnStartFocus = document.getElementById('btn-dev-start-focus');
+  if (btnStartFocus) {
+    btnStartFocus.addEventListener('click', async () => {
+      const branch = state.pet?.chosenBranch || 'coding';
+      PoyoriEngine.startFocusSession(state, { discipline: branch, durationMinutes: 25 });
+      audioSynth.chirp();
+      await saveState(state);
+      updateDisplay();
+      logDev(`Started 25m ${branch.toUpperCase()} Focus Session (In-Page HUD + Study Prop active)`);
+    });
+  }
+
+  const btnCompleteFocus = document.getElementById('btn-dev-complete-focus');
+  if (btnCompleteFocus) {
+    btnCompleteFocus.addEventListener('click', async () => {
+      const branch = state.pet?.chosenBranch || 'coding';
+      PoyoriEngine.startFocusSession(state, { discipline: branch, durationMinutes: 25 });
+      const res = PoyoriEngine.completeFocusSession(state);
+      audioSynth.shinkaFanfare();
+      await saveState(state);
+      updateDisplay();
+      logDev(`Completed Flow Focus Session: +${res.xpEarned || 0} XP, +${res.kobanEarned || 0} Koban (Flow Streak: ${state.stats?.flowStreak || 1})`);
+    });
+  }
+
+  const btnSeedAnalytics = document.getElementById('btn-dev-seed-analytics');
+  if (btnSeedAnalytics) {
+    btnSeedAnalytics.addEventListener('click', async () => {
+      state.stats = state.stats || {};
+      state.stats.dailyHistory = state.stats.dailyHistory || {};
+      const sampleMins = [35, 50, 40, 65, 45, 75, 60];
+      const sampleTasks = [2, 4, 3, 5, 3, 6, 4];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400000);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        state.stats.dailyHistory[key] = {
+          studyMinutes: sampleMins[6 - i],
+          focusMinutes: Math.round(sampleMins[6 - i] * 0.7),
+          tasksDone: sampleTasks[6 - i],
+          xpEarned: sampleMins[6 - i] * 3
+        };
+      }
+      audioSynth.chirp();
+      await saveState(state);
+      logDev('Seeded 7-Day Productivity Analytics history with sample study & focus data!');
     });
   }
 }

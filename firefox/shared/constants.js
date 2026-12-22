@@ -91,7 +91,8 @@ export const TERMINOLOGY = {
     // Tabs
     tabStatus: { ja: '状態', romaji: 'Jōtai', en: 'Status' },
     tabTasks: { ja: '試練', romaji: 'Shiren', en: 'Tasks' },
-    tabFood: { ja: 'ご飯', romaji: 'Gohan', en: 'Food' },
+    tabFood: { ja: '持ち物', romaji: 'Bag', en: 'Bag' },
+    tabBag: { ja: '持ち物', romaji: 'Bag', en: 'Bag' },
     tabZukan: { ja: '図鑑', romaji: 'Zukan', en: 'Bestiary' },
     tabWardrobe: { ja: '着替', romaji: 'Kisekae', en: 'Wardrobe' },
     tabSettings: { ja: '設定', romaji: 'Settei', en: 'Settings' }
@@ -1051,6 +1052,210 @@ export const DOMAIN_PRESETS = {
 };
 
 /**
+ * Extended 6-Branch Domain Presets (Creative, Gaming & Game Dev, Personal Growth)
+ * Keeps DOMAIN_PRESETS legacy structure intact while giving all 6 branches first-class domain recognition.
+ */
+export const BRANCH_DOMAIN_PRESETS = {
+  creative: [
+    'canva.com',
+    'pixiv.net',
+    'blender.org',
+    'spline.design',
+    'framer.com',
+    'webflow.com',
+    'deviantart.com',
+    'unsplash.com',
+    'coolors.co',
+    'lospec.com',
+    'aseprite.org',
+    'itch.io/game-assets',
+    'soundcloud.com',
+    'bandcamp.com',
+    'musescore.com'
+  ],
+  gaming: [
+    'itch.io',
+    'godotengine.org',
+    'unity.com',
+    'unrealengine.com',
+    'chess.com',
+    'lichess.org',
+    'gamedev.net',
+    'phaser.io',
+    'pixijs.com',
+    'threejs.org',
+    'lexaloffle.com',
+    'romhacking.net',
+    'speedrun.com',
+    'backloggd.com'
+  ],
+  personal: [
+    'notion.so',
+    'todoist.com',
+    'habitica.com',
+    'strava.com',
+    'myfitnesspal.com',
+    'headspace.com',
+    'calm.com',
+    'obsidian.md',
+    'roamresearch.com',
+    'logseq.com',
+    'ynab.com',
+    'goodreads.com/challenges',
+    'zenhabits.net',
+    'jamesclear.com'
+  ]
+};
+
+/**
+ * Unlockable Productivity & Care Achievement Medals (達成)
+ */
+export const ACHIEVEMENTS = {
+  first_hatch: {
+    id: 'first_hatch',
+    name: 'Mochimori Awakening',
+    jaName: '初孵化',
+    desc: 'Hatch your very first companion from Stage 1 Tamago.',
+    iconKey: 'sakura',
+    rewardKoban: 25
+  },
+  flow_initiate: {
+    id: 'flow_initiate',
+    name: 'Flow State Initiate',
+    jaName: '無心の境地',
+    desc: 'Complete a Focus Session with zero off-task distractions.',
+    iconKey: 'spark',
+    rewardKoban: 40
+  },
+  flow_master: {
+    id: 'flow_master',
+    name: 'Unbroken Flow Master',
+    jaName: '集中の達人',
+    desc: 'Achieve a 3-session consecutive Zero-Distraction Flow Streak.',
+    iconKey: 'flame',
+    rewardKoban: 100
+  },
+  task_centurion: {
+    id: 'task_centurion',
+    name: 'Shiren Tactician',
+    jaName: '試練達成者',
+    desc: 'Complete 10 To-Do tasks across your productivity journey.',
+    iconKey: 'tasks_scroll',
+    rewardKoban: 60
+  },
+  deep_scholar: {
+    id: 'deep_scholar',
+    name: 'Deep Work Scholar',
+    jaName: '博学の徒',
+    desc: 'Accumulate 120+ total minutes of educational study or focus sessions.',
+    iconKey: 'book_zukan',
+    rewardKoban: 75
+  },
+  soulmate_bond: {
+    id: 'soulmate_bond',
+    name: 'Kizuna Resonance',
+    jaName: '心の絆',
+    desc: 'Reach 80+ Kizuna (Bond) to activate the +20% Productivity Boost.',
+    iconKey: 'heart_full',
+    rewardKoban: 50
+  },
+  streak_guardian: {
+    id: 'streak_guardian',
+    name: 'Seven-Sun Guardian',
+    jaName: '七日連続',
+    desc: 'Maintain a 7-day daily productivity streak.',
+    iconKey: 'star',
+    rewardKoban: 120
+  },
+  spirit_collector: {
+    id: 'spirit_collector',
+    name: 'Zukan Chronicler',
+    jaName: '図鑑探究者',
+    desc: 'Discover 5 or more unique spirit forms in the Mochimori Bestiary.',
+    iconKey: 'trophy',
+    rewardKoban: 80
+  }
+};
+
+/**
+ * Swappable Handheld Console Hardware Shell Skins (本体シェル)
+ * Unlockable via Koban in the Shop or automatically via Achievement Milestones!
+ */
+export const CONSOLE_SKINS = {
+  classic_wood: {
+    id: 'classic_wood',
+    name: 'Classic Wood',
+    jaName: '木彫り標準',
+    cost: 0,
+    unlockAchievementId: null,
+    shellBg: '#7a3c1c',
+    shellBorder: '#24140e',
+    bevelLight: '#d88344',
+    bevelDark: '#4a210f',
+    bevelMid: '#b35925',
+    bannerBg: '#3e1f13',
+    bezelBg: '#24140e',
+    desc: 'Traditional carved amber-oak Mochimori handheld console.'
+  },
+  atomic_purple: {
+    id: 'atomic_purple',
+    name: 'Atomic Purple',
+    jaName: 'クリア紫',
+    cost: 120,
+    unlockAchievementId: 'flow_initiate',
+    shellBg: '#4a2c7a',
+    shellBorder: '#1b0e36',
+    bevelLight: '#9b72cf',
+    bevelDark: '#2f1954',
+    bevelMid: '#6842a3',
+    bannerBg: '#281548',
+    bezelBg: '#190d2e',
+    desc: '90s translucent atomic purple shell. Unlocks via Flow State Initiate medal or 120 Koban.'
+  },
+  cyber_neon: {
+    id: 'cyber_neon',
+    name: 'Cyber Neon',
+    jaName: '電脳装甲',
+    cost: 180,
+    unlockAchievementId: 'flow_master',
+    shellBg: '#12192b',
+    shellBorder: '#00e5ff',
+    bevelLight: '#00e5ff',
+    bevelDark: '#090d18',
+    bevelMid: '#1f2d4d',
+    bannerBg: '#0b101d',
+    bezelBg: '#070a12',
+    desc: 'High-tech Denki cybernetic chassis with cyan neon trim. Unlocks via Unbroken Flow Master medal or 180 Koban.'
+  },
+  matcha_jade: {
+    id: 'matcha_jade',
+    name: 'Matcha Jade',
+    jaName: '抹茶翡翠',
+    cost: 150,
+    unlockAchievementId: 'soulmate_bond',
+    shellBg: '#2d5a3c',
+    shellBorder: '#132a1b',
+    bevelLight: '#6ab07c',
+    bevelDark: '#1b3824',
+    bevelMid: '#3d7850',
+    bannerBg: '#1a3623',
+    bezelBg: '#102216',
+    desc: 'Serene Kyoto matcha-jade artisan shell. Unlocks via Kizuna Resonance medal or 150 Koban.'
+  }
+};
+
+/**
+ * Dynamic Living Habitat Diorama Backdrops (背景ジオラマ)
+ */
+export const HABITAT_THEMES = {
+  auto: { id: 'auto', name: 'Auto (Real Time)', jaName: '自動時間' },
+  morning: { id: 'morning', name: 'Sakura Dawn', jaName: '桜の朝' },
+  day: { id: 'day', name: 'Mochimori Meadow', jaName: '昼の草原' },
+  sunset: { id: 'sunset', name: 'Torii Twilight', jaName: '夕暮れ鳥居' },
+  night: { id: 'night', name: 'Starlight Hotaru', jaName: '星夜蛍' }
+};
+
+/**
  * Adult / NSFW Domain and Keyword Registry
  */
 export const NSFW_DOMAINS = [
@@ -1126,9 +1331,11 @@ export const DEFAULT_STATE = {
     accessory: 'none',
     palette: 'rpg_parchment',
     theme: 'classic_default',
+    consoleSkin: 'classic_wood',
     unlockedAccessories: ['none'],
     unlockedPalettes: ['rpg_parchment', 'classic_lcd', 'gameboy_pocket', 'cyber_neon', 'sakura_retro'],
-    unlockedThemes: ['classic_default']
+    unlockedThemes: ['classic_default'],
+    unlockedSkins: ['classic_wood']
   },
 
   // Unlocked Companion Roster
@@ -1146,6 +1353,7 @@ export const DEFAULT_STATE = {
   activeRosterIndex: 0,
 
   // Interactive Focus Session Timer
+  activeTaskId: null,
   focusSession: {
     isActive: false,
     discipline: 'coding',
@@ -1154,7 +1362,9 @@ export const DEFAULT_STATE = {
     remainingSeconds: 1500,
     startTime: null,
     lastTickAt: null,
-    distractionsCount: 0
+    distractionsCount: 0,
+    pinnedTaskId: null,
+    focusShield: false
   },
 
   // Inventory & Economy
@@ -1176,7 +1386,8 @@ export const DEFAULT_STATE = {
   dailyQuests: [
     { id: 'quest-edu', title: 'Spend 15 mins on study websites', targetMinutes: 15, currentMinutes: 0, completed: false, coins: 25 },
     { id: 'quest-task', title: 'Finish 2 To-Do tasks', targetCount: 2, currentCount: 0, completed: false, coins: 25 },
-    { id: 'quest-focus', title: 'Keep distraction under 20 mins', targetMinutes: 20, currentMinutes: 0, completed: false, coins: 30 }
+    { id: 'quest-focus', title: 'Complete 1 Focus Session', targetCount: 1, currentCount: 0, targetMinutes: 20, currentMinutes: 0, completed: false, coins: 30 },
+    { id: 'quest-care', title: 'Feed or pet Poyori 2 times', targetCount: 2, currentCount: 0, completed: false, coins: 20 }
   ],
   
   // Tracking & Streaks
@@ -1185,6 +1396,12 @@ export const DEFAULT_STATE = {
     bestStreak: 1,
     lastActiveDate: new Date().toISOString().slice(0, 10),
     totalTasksDone: 0,
+    totalFocusSessions: 0,
+    totalFocusMinutes: 0,
+    flowStreak: 0,
+    bestFlowStreak: 0,
+    unlockedAchievements: [],
+    dailyHistory: {},
     totalMinutesEdu: {
       coding: 0,
       creative: 0,
@@ -1216,6 +1433,8 @@ export const DEFAULT_STATE = {
     
     // Safety & Focus Controls
     nsfwFilterEnabled: false,
+    focusShieldEnabled: false,
+    habitatTheme: 'auto',
     customBlockedSites: [],
 
     // Inactivity & Night Mode

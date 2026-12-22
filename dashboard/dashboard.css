@@ -418,6 +418,67 @@ body {
   outline: none;
 }
 
+/* Living Habitat Diorama Backdrops on Dashboard Stage */
+.screen-body.habitat-morning {
+  background: linear-gradient(180deg, rgba(255, 196, 214, 0.25) 0%, rgba(254, 219, 114, 0.16) 100%);
+}
+.screen-body.habitat-day {
+  background: linear-gradient(180deg, rgba(116, 185, 255, 0.2) 0%, rgba(85, 239, 196, 0.14) 100%);
+}
+.screen-body.habitat-sunset {
+  background: linear-gradient(180deg, rgba(250, 130, 49, 0.24) 0%, rgba(165, 94, 234, 0.2) 100%);
+}
+.screen-body.habitat-night {
+  background: linear-gradient(180deg, rgba(25, 42, 86, 0.34) 0%, rgba(47, 54, 64, 0.24) 100%);
+}
+
+.screen-body .habitat-sky-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.screen-body .habitat-celestial {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: #fedb72;
+  box-shadow: 0 0 8px #f39c12;
+  opacity: 0.8;
+}
+
+.screen-body.habitat-night .habitat-celestial {
+  background: #f5f6fa;
+  box-shadow: 0 0 10px #00e5ff;
+}
+
+.screen-body .habitat-particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: #ffb8b8;
+  opacity: 0.75;
+  animation: dashHabitatFloat 3.4s infinite ease-in-out alternate;
+}
+
+.screen-body.habitat-night .habitat-particle {
+  background: #ffeaa7;
+  box-shadow: 0 0 5px #55efc4;
+}
+
+.screen-body .habitat-particle.p1 { top: 18px; left: 22%; animation-delay: 0s; }
+.screen-body .habitat-particle.p2 { top: 32px; right: 20%; animation-delay: 1.1s; }
+.screen-body .habitat-particle.p3 { bottom: 20px; left: 68%; animation-delay: 2.2s; }
+
+@keyframes dashHabitatFloat {
+  0% { transform: translateY(0) translateX(0); opacity: 0.35; }
+  100% { transform: translateY(-7px) translateX(4px); opacity: 0.9; }
+}
+
 .dash-select:focus,
 .focus-controls-row select:focus {
   border-color: var(--c-cyan);
@@ -574,8 +635,8 @@ body {
 }
 
 .big-pixel-sprite {
-  width: 96px;
-  height: 96px;
+  width: 112px;
+  height: 112px;
   image-rendering: pixelated;
 }
 
@@ -824,8 +885,8 @@ body {
 }
 
 .creature-card-img {
-  width: 64px;
-  height: 64px;
+  width: 76px;
+  height: 76px;
   background: #12151c;
   border: 2px solid var(--c-wood-mid);
   border-radius: 6px;
@@ -837,8 +898,8 @@ body {
 }
 
 .creature-card-img img {
-  width: 48px;
-  height: 48px;
+  width: 64px;
+  height: 64px;
   image-rendering: pixelated;
 }
 
@@ -952,6 +1013,18 @@ body {
 
 .wardrobe-card-icon { font-size: 28px; }
 .wardrobe-card strong { font-family: var(--font-head); font-size: 9px; color: var(--c-gold-hilite); }
+
+.wardrobe-card.in-bag-card {
+  border-color: #27ae60;
+  box-shadow: inset 0 0 0 2px #1e8449, 0 3px 0 rgba(0,0,0,0.3);
+}
+
+.market-buy-btn.insufficient-funds,
+.acc-buy-btn.insufficient-funds {
+  opacity: 0.75;
+  border-color: #d63031 !important;
+  color: #ff7675 !important;
+}
 
 /* Settings Form Grid */
 .settings-form-grid {

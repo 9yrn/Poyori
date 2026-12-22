@@ -6,7 +6,7 @@
  * and comprehensive multi-language support.
  */
 
-import { STAGES, CREATURES, FOOD_ITEMS, ACCESSORIES, PALETTES, BRANCHES, CREATURE_THEMES, getTerm, getCreatureSound } from '../shared/constants.js';
+import { STAGES, CREATURES, FOOD_ITEMS, ACCESSORIES, PALETTES, BRANCHES, CREATURE_THEMES, ACHIEVEMENTS, CONSOLE_SKINS, HABITAT_THEMES, getTerm, getCreatureSound } from '../shared/constants.js';
 import { PoyoriEngine } from '../shared/game-engine.js';
 import { audioSynth } from './audio.js';
 import { getCreatureSprite } from '../content/sprites.js';
@@ -71,9 +71,19 @@ export class HandheldModal {
     const creature = CREATURES[pet.creatureId] || CREATURES.denki_tamago;
     const mode = this.state.settings.languageMode || 'bilingual';
     const palette = PALETTES[pet.palette] || PALETTES.rpg_parchment;
+    PoyoriEngine.checkAchievements(this.state);
+    const activeSkinId = pet.consoleSkin || 'classic_wood';
+    const skin = (CONSOLE_SKINS && CONSOLE_SKINS[activeSkinId]) || (CONSOLE_SKINS && CONSOLE_SKINS.classic_wood) || {};
 
     this.modalEl.innerHTML = `
-      <div class="poyori-device-shell" style="
+      <div class="poyori-device-shell skin-${activeSkinId}" data-skin="${activeSkinId}" style="
+        --shell-bg: ${skin.shellBg || '#7a3c1c'};
+        --shell-border: ${skin.shellBorder || '#24140e'};
+        --shell-bevel-light: ${skin.bevelLight || '#d88344'};
+        --shell-bevel-dark: ${skin.bevelDark || '#4a210f'};
+        --shell-bevel-mid: ${skin.bevelMid || '#b35925'};
+        --shell-banner-bg: ${skin.bannerBg || '#3e1f13'};
+        --shell-bezel-bg: ${skin.bezelBg || '#24140e'};
         --screen-bg: ${palette.screenBg};
         --screen-text: ${palette.text || palette.dark};
         --screen-label: ${palette.label || palette.mid};
@@ -96,7 +106,7 @@ export class HandheldModal {
           <div class="poyori-tabs-bar">
             <button class="poyori-tab-btn ${this.activeTab === 'status' ? 'active' : ''}" data-tab="status" title="${getTerm('tabStatus', mode)}">${getPixelIconHtml('stats_bars', 16)}</button>
             <button class="poyori-tab-btn ${this.activeTab === 'tasks' ? 'active' : ''}" data-tab="tasks" title="${getTerm('tabTasks', mode)}">${getPixelIconHtml('tasks_scroll', 16)}</button>
-            <button class="poyori-tab-btn ${this.activeTab === 'food' ? 'active' : ''}" data-tab="food" title="${getTerm('tabFood', mode)}">${getPixelIconHtml('apple', 16)}</button>
+            <button class="poyori-tab-btn ${this.activeTab === 'food' ? 'active' : ''}" data-tab="food" title="${getTerm('tabFood', mode)} (Bag & Inventory)">${getPixelIconHtml('bag', 16)}</button>
             <button class="poyori-tab-btn ${this.activeTab === 'zukan' ? 'active' : ''}" data-tab="zukan" title="${getTerm('tabZukan', mode)}">${getPixelIconHtml('book_zukan', 16)}</button>
             <button class="poyori-tab-btn ${this.activeTab === 'wardrobe' ? 'active' : ''}" data-tab="wardrobe" title="${getTerm('tabWardrobe', mode)}">${getPixelIconHtml('wardrobe_robe', 16)}</button>
             <button class="poyori-tab-btn ${this.activeTab === 'focus' ? 'active' : ''}" data-tab="focus" title="Focus Timer">${getPixelIconHtml('spark', 16)}</button>
@@ -144,23 +154,23 @@ export class HandheldModal {
         return;
       }
 
-      if (session.remainingSeconds > 0) {
-        session.remainingSeconds -= 1;
+      const rem = session.endsAt
+        ? Math.max(0, Math.ceil((session.endsAt - Date.now()) / 1000))
+        : Math.max(0, (session.remainingSeconds || 0) - 1);
+      session.remainingSeconds = rem;
+
+      if (rem > 0) {
         const countdownEl = this.modalEl && this.modalEl.querySelector ? this.modalEl.querySelector('#focus-countdown') : null;
         if (countdownEl) {
-          const mins = Math.floor(session.remainingSeconds / 60);
-          const secs = session.remainingSeconds % 60;
+          const mins = Math.floor(rem / 60);
+          const secs = rem % 60;
           countdownEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
         }
         const barEl = this.modalEl && this.modalEl.querySelector ? this.modalEl.querySelector('.focus-progress-bar') : null;
         if (barEl) {
-          const elapsed = (session.durationSeconds || 1500) - session.remainingSeconds;
+          const elapsed = (session.durationSeconds || 1500) - rem;
           const pct = Math.min(100, Math.round((elapsed / (session.durationSeconds || 1500)) * 100));
           barEl.style.width = `${pct}%`;
-        }
-        if (session.remainingSeconds % 5 === 0) {
-          session.lastTickAt = Date.now();
-          if (this.onStateChange) this.onStateChange(this.state);
         }
       } else {
         this.stopFocusCountdown();
@@ -214,7 +224,7 @@ export class HandheldModal {
     else if (mood === 'grumpy') pose = 'grumpy';
     else if (pet.isSick) pose = 'idle1';
 
-    const spriteSvg = getCreatureSprite(pet.creatureId, pose, pet.accessory);
+    const spriteSvg = getCreatureSprite(pet.creatureId, pose, pet.accessory, pet.theme || 'classic_default');
 
     const onakaHearts = Array.from({length: 5}, (_, i) => getPixelIconHtml(i < Math.round(pet.onaka / 20) ? 'heart_full' : 'heart_empty', 12)).join(' ');
     const genkiBars = Array.from({length: 5}, (_, i) => i < Math.round(pet.genki / 20) ? getPixelIconHtml('spark', 12) : '<span style="display:inline-block;width:12px;text-align:center;opacity:0.4;">·</span>').join(' ');
@@ -227,22 +237,45 @@ export class HandheldModal {
 
     const isPocket = this.state.settings?.pocketMode === true || this.state.settings?.petVisible === false;
     const isHardcore = this.state.settings?.consequenceMode === 'hardcore';
+    const habitatPhase = PoyoriEngine.getHabitatPhase(this.state);
+    const isFocusActive = Boolean(this.state.focusSession && this.state.focusSession.isActive);
+    const focusDisc = (this.state.focusSession && this.state.focusSession.discipline) || pet.chosenBranch || 'coding';
+    const propMap = {
+      coding: 'prop_coding', denki: 'prop_coding',
+      creative: 'prop_creative',
+      literature: 'prop_literature', monogatari: 'prop_literature',
+      research: 'prop_research', chishiki: 'prop_research',
+      gaming: 'prop_gaming',
+      personal: 'prop_personal'
+    };
+    const focusPropIcon = isFocusActive ? getPixelIconHtml(propMap[focusDisc] || 'prop_coding', 16, 'diorama-study-prop') : '';
+    const hasAura = Boolean(pet.isKomyo || (pet.kizuna || 0) >= 80);
 
     return `
       <div class="poyori-status-view">
-        <div class="poyori-pet-portrait">
+        <div class="poyori-pet-portrait habitat-diorama habitat-${habitatPhase}" data-habitat="${habitatPhase}">
+          <div class="habitat-sky-decor" aria-hidden="true">
+            <span class="habitat-celestial"></span>
+            <span class="habitat-particle p1"></span>
+            <span class="habitat-particle p2"></span>
+            <span class="habitat-particle p3"></span>
+          </div>
           <!-- Left Screen Column: Stage and Mood Badges -->
-          <div class="poyori-portrait-meta-left">
+          <div class="poyori-portrait-meta-left" style="position: relative; z-index: 2;">
             <div class="poyori-badge-tag">Lv. ${pet.level || 1}</div>
             <div class="poyori-badge-tag ${isPocket ? 'pocket-active' : ''}" style="${isPocket ? 'background:#fedb72;color:#24140e;font-weight:bold;' : ''}">${isPocket ? '[POCKET]' : stageTerm}</div>
             <div class="poyori-breed-tag">${(creature.breedName || creature.breed || 'Pet').toUpperCase()}</div>
             <div class="poyori-mood-tag ${mood}">${getPixelIconHtml(moodIcon, 10)} ${getTerm('mood', mode)}: ${isPocket ? 'Resting' : moodTerm}</div>
             <div class="poyori-mode-badge" style="font-size: 7px; font-weight: bold; margin-top: 3px; color: ${isHardcore ? '#d63031' : '#0984e3'}; letter-spacing: 0.5px;">${isHardcore ? '[HARDCORE]' : '[COZY]'}</div>
+            ${(pet.kizuna || 0) >= 80 ? `<div class="poyori-bond-boost-badge" style="font-size: 7px; font-weight: bold; margin-top: 2px; color: #e84393;">[BOND +20%]</div>` : ''}
           </div>
           <!-- Center/Right Creature Sprite & Name Display -->
-          <div class="poyori-portrait-creature-center">
+          <div class="poyori-portrait-creature-center" style="position: relative; z-index: 2;">
             <div class="device-sound-bubble" id="device-sound-bubble" title="Click to hear sound!">${getCreatureSound(pet.creatureId)}</div>
-            <img class="poyori-screen-sprite ${isPocket ? 'pocket-sleeping' : ''}" id="status-pet-sprite" src="${spriteSvg}" alt="${creature.name}" style="cursor: pointer; width: ${(this.state.settings && this.state.settings.petSizePx) || 64}px; height: ${(this.state.settings && this.state.settings.petSizePx) || 64}px; ${isPocket ? 'opacity: 0.75; filter: drop-shadow(0 0 4px rgba(0,0,0,0.5));' : ''}" title="Click Poyori to toggle Pocket Mode (resting companion)!">
+            <div class="device-sprite-stage ${hasAura ? (pet.isKomyo ? 'stage-aura-komyo' : 'stage-aura-bond') : ''}" style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
+              <img class="poyori-screen-sprite ${isPocket ? 'pocket-sleeping' : ''}" id="status-pet-sprite" src="${spriteSvg}" alt="${creature.name}" style="cursor: pointer; width: ${(this.state.settings && this.state.settings.petSizePx) || 64}px; height: ${(this.state.settings && this.state.settings.petSizePx) || 64}px; ${isPocket ? 'opacity: 0.75; filter: drop-shadow(0 0 4px rgba(0,0,0,0.5));' : ''}" title="Click Poyori to toggle Pocket Mode (resting companion)!">
+              ${focusPropIcon ? `<span class="device-focus-prop" title="Studying ${focusDisc}">${focusPropIcon}</span>` : ''}
+            </div>
             <div class="poyori-pet-name">${escapeHtml(pet.name) || creature.name} ${getPixelIconHtml(pet.gender === 'male' ? 'gender_male' : 'gender_female', 10)} <button class="poyori-rename-btn" id="rename-pet-btn" title="Rename Companion" style="background:none;border:none;cursor:pointer;font-size:8px;color:var(--screen-text,#0f380f);opacity:0.8;">[edit]</button> ${pet.isKomyo ? getPixelIconHtml('star', 12) : ''}</div>
             <div class="poyori-creature-species">${creature.name} (${creature.jaName})</div>
           </div>
@@ -294,10 +327,18 @@ export class HandheldModal {
             <span class="v-label">${getTerm('coins', mode)}:</span>
             <span class="v-val">${getPixelIconHtml('coin', 12)} ${this.state.koban}</span>
           </div>
+          <div class="poyori-vital-row poyori-bag-quick-link" id="status-bag-link" style="cursor: pointer;" title="Open Bag & Inventory">
+            <span class="v-label">${getPixelIconHtml('bag', 12)} Bag Inventory:</span>
+            <span class="v-val" style="text-decoration: underline;">${Object.values(this.state.inventory || {}).reduce((a, b) => a + b, 0)} Items [Open]</span>
+          </div>
 
           <div class="poyori-vital-row">
             <span class="v-label">Level:</span>
             <span class="v-val">Lv. ${pet.level || 1} (${pet.xp} XP)</span>
+          </div>
+          <div class="poyori-vital-row">
+            <span class="v-label">${getPixelIconHtml('spark', 12)} Flow Streak:</span>
+            <span class="v-val">${this.state.stats?.flowStreak || 0} (Best: ${this.state.stats?.bestFlowStreak || 0})</span>
           </div>
           <div class="poyori-xp-bar-wrap">
             <div class="poyori-xp-label">
@@ -316,15 +357,20 @@ export class HandheldModal {
   renderTasksTab(mode) {
     const tasks = this.state.tasks || [];
     const quests = this.state.dailyQuests || [];
+    const pinnedId = (this.state.focusSession && this.state.focusSession.pinnedTaskId) || this.state.activeTaskId;
 
-    const tasksHtml = tasks.map(t => `
-      <div class="poyori-task-item ${t.completed ? 'done' : ''}" data-id="${t.id}">
+    const tasksHtml = tasks.map(t => {
+      const isPinned = !t.completed && t.id === pinnedId;
+      return `
+      <div class="poyori-task-item ${t.completed ? 'done' : ''} ${isPinned ? 'pinned-task' : ''}" data-id="${t.id}" style="${isPinned ? 'border-color: #00e5ff; background: rgba(0,229,255,0.08);' : ''}">
         <input type="checkbox" class="task-check" ${t.completed ? 'checked' : ''} ${t.completed ? 'disabled' : ''}>
-        <span class="task-title">${t.title}</span>
-        <span class="task-reward">+${getPixelIconHtml('coin', 12)} ${t.coins || 15} ${getPixelIconHtml('apple', 12)}</span>
+        <span class="task-title">${isPinned ? getPixelIconHtml('pin', 10) + ' ' : ''}${escapeHtml(t.title)}</span>
+        <span class="task-reward">+${getPixelIconHtml('coin', 12)} ${t.coins || 10} ${getPixelIconHtml('apple', 12)}</span>
+        ${!t.completed ? `<button class="task-pin-btn" data-id="${t.id}" title="Pin Task to Focus HUD" style="background:none;border:1px solid currentColor;font-size:7px;padding:1px 4px;cursor:pointer;border-radius:2px;">${isPinned ? 'Pinned' : 'Pin'}</button>` : ''}
         <button class="task-del-btn" title="Delete">${getPixelIconHtml('cross', 10)}</button>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     const questsHtml = quests.map(q => {
       const current = q.currentMinutes !== undefined ? Math.round(q.currentMinutes) : q.currentCount;
@@ -369,22 +415,49 @@ export class HandheldModal {
 
   renderFoodTab(mode) {
     const inv = this.state.inventory || {};
-    const itemsHtml = Object.values(FOOD_ITEMS).map(item => {
+    const bagItems = Object.values(FOOD_ITEMS).filter(item => (inv[item.id] || 0) > 0);
+    const totalCount = Object.values(inv).reduce((a, b) => a + b, 0);
+
+    const bagHtml = bagItems.length ? bagItems.map(item => {
       const count = inv[item.id] || 0;
       return `
-        <div class="poyori-food-card" data-id="${item.id}">
+        <div class="poyori-food-card in-bag" data-id="${item.id}">
+          <div class="food-icon">${getPixelIconHtml(item.iconKey || 'apple', 22)}</div>
+          <div class="food-info">
+            <div class="food-name">${item.name} (${item.jaName}) <span class="badge-qty">x${count}</span></div>
+            <div class="food-desc">${item.desc}</div>
+            <div class="food-boosts">+Onaka ${item.hungerRestore}% | +Genki ${item.energyRestore}%</div>
+          </div>
+          <div class="food-action">
+            <button class="feed-btn" data-id="${item.id}" title="Feed ${item.name} to Poyori">${getTerm('feed', mode)}</button>
+          </div>
+        </div>
+      `;
+    }).join('') : `
+      <div class="empty-bag-callout">
+        <span class="empty-bag-text">Your Bag is empty (0 items).</span>
+        <span class="empty-bag-subtext">Purchase provisions from Mochimori Market below, or complete tasks!</span>
+      </div>
+    `;
+
+    const marketHtml = Object.values(FOOD_ITEMS).map(item => {
+      const count = inv[item.id] || 0;
+      const canAfford = this.state.koban >= (item.cost || 10);
+      const btnClass = canAfford ? 'buy-food-btn price-indicator-badge' : 'buy-food-btn price-indicator-badge insufficient-funds';
+      return `
+        <div class="poyori-food-card market-card" data-id="${item.id}">
           <div class="food-icon">${getPixelIconHtml(item.iconKey || 'apple', 22)}</div>
           <div class="food-info">
             <div class="food-name">${item.name} (${item.jaName})</div>
             <div class="food-desc">${item.desc}</div>
             <div class="food-boosts">+Onaka ${item.hungerRestore}% | +Genki ${item.energyRestore}%</div>
+            <div class="food-in-bag-hint">In Bag: x${count}</div>
           </div>
           <div class="food-action">
-            <span class="food-count">x${count}</span>
-            <button class="feed-btn" ${count <= 0 ? 'disabled' : ''}>${getTerm('feed', mode)}</button>
-            <button class="buy-food-btn price-indicator-badge" data-id="${item.id}" data-cost="${item.cost || 10}" title="Buy with Koban" ${this.state.koban < (item.cost || 10) ? 'disabled' : ''}>
+            <button class="${btnClass}" data-id="${item.id}" data-cost="${item.cost || 10}" title="Buy 1x with Koban">
               <span class="price-coin-icon">${getPixelIconHtml('coin', 10)}</span>
               <span class="price-value">${item.cost || 10}</span>
+              <span class="price-buy-tag">BUY</span>
             </button>
           </div>
         </div>
@@ -393,18 +466,30 @@ export class HandheldModal {
 
     return `
       <div class="poyori-food-view">
-        <div class="poyori-subhead">${getPixelIconHtml('apple', 14)} ${getTerm('feed', mode)} (Inventory)</div>
-        <div class="poyori-food-grid">
-          ${itemsHtml}
+        <div class="poyori-subhead">
+          <span>${getPixelIconHtml('bag', 14)} Your Bag (${totalCount} Items)</span>
+          <span class="koban-badge-subhead">${getPixelIconHtml('coin', 10)} ${this.state.koban} Koban</span>
+        </div>
+        <div class="poyori-food-grid bag-grid">
+          ${bagHtml}
+        </div>
+
+        <div class="poyori-subhead" style="margin-top: 14px;">
+          <span>${getPixelIconHtml('coin', 14)} Mochimori Market (Shop)</span>
+        </div>
+        <div class="poyori-food-grid market-grid">
+          ${marketHtml}
         </div>
       </div>
     `;
   }
 
   renderZukanTab(mode) {
-    const discovered = this.state.stats.evolutionsDiscovered || [];
-    const creaturesHtml = Object.values(CREATURES).filter(c => !c.isAlias).map(c => {
-      const isKnown = discovered.includes(c.id);
+    PoyoriEngine.syncDiscoveredCreatures(this.state);
+    const canonicalCreatures = Object.values(CREATURES).filter(c => !c.isAlias);
+    const unlockedCreaturesCount = canonicalCreatures.filter(c => PoyoriEngine.isCreatureDiscovered(this.state, c.id)).length;
+    const creaturesHtml = canonicalCreatures.map(c => {
+      const isKnown = PoyoriEngine.isCreatureDiscovered(this.state, c.id);
       const sprite = isKnown ? getCreatureSprite(c.id, 'idle1') : '';
       return `
         <div class="poyori-zukan-entry ${isKnown ? 'discovered' : 'undiscovered'}">
@@ -420,9 +505,30 @@ export class HandheldModal {
       `;
     }).join('');
 
+    const unlockedMedals = (this.state.stats && this.state.stats.unlockedAchievements) || [];
+    const medalsHtml = Object.values(ACHIEVEMENTS || {}).map(medal => {
+      const hasMedal = unlockedMedals.includes(medal.id);
+      return `
+        <div class="poyori-zukan-entry ${hasMedal ? 'discovered' : 'undiscovered'}" style="padding: 5px 8px;">
+          <div class="zukan-img">
+            ${getPixelIconHtml(hasMedal ? (medal.iconKey || 'trophy') : 'mystery', 18)}
+          </div>
+          <div class="zukan-meta">
+            <div class="zukan-name">${escapeHtml(medal.name)} (${escapeHtml(medal.jaName)}) ${hasMedal ? getPixelIconHtml('check', 10) : ''}</div>
+            <div class="zukan-branch">+${medal.rewardKoban} Koban Reward • ${hasMedal ? 'UNLOCKED' : 'LOCKED'}</div>
+            <div class="zukan-desc">${escapeHtml(medal.desc)}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
     return `
       <div class="poyori-zukan-view">
-        <div class="poyori-subhead">${getPixelIconHtml('book_zukan', 14)} ${getTerm('bestiary', mode)} (Mochimori Almanac)</div>
+        <div class="poyori-subhead">${getPixelIconHtml('trophy', 14)} ${getTerm('achievements', mode)} (${unlockedMedals.length}/${Object.keys(ACHIEVEMENTS || {}).length})</div>
+        <div class="poyori-zukan-list" style="margin-bottom: 10px;">
+          ${medalsHtml}
+        </div>
+        <div class="poyori-subhead">${getPixelIconHtml('book_zukan', 14)} ${getTerm('bestiary', mode)} (${unlockedCreaturesCount}/${canonicalCreatures.length})</div>
         <div class="zukan-info-banner">
           7+ day streak unlocks the radiant <b>Kōmyō (光明)</b> form!
         </div>
@@ -454,7 +560,7 @@ export class HandheldModal {
               ? `<span class="equipped-tag">${getTerm('active', mode)}</span>` 
               : isOwned 
                 ? `<button class="equip-btn" data-id="${acc.id}">${getTerm('equip', mode)}</button>`
-                : `<button class="buy-btn" data-id="${acc.id}" data-cost="${acc.cost}" ${this.state.koban < acc.cost ? 'disabled' : ''}>${getTerm('buy', mode)}</button>`
+                : `<button class="buy-btn ${this.state.koban < acc.cost ? 'insufficient-funds' : ''}" data-id="${acc.id}" data-cost="${acc.cost}">${getTerm('buy', mode)}</button>`
             }
           </div>
         </div>
@@ -472,6 +578,33 @@ export class HandheldModal {
         <div class="poyori-subhead">${getPixelIconHtml('wardrobe_robe', 14)} ${getTerm('wardrobe', mode)} & Shop</div>
         <div class="poyori-wardrobe-grid">
           ${accessoriesHtml}
+        </div>
+        <div class="poyori-subhead" style="margin-top: 10px;">${getPixelIconHtml('handheld_device', 14)} Console Hardware Shell Skins</div>
+        <div class="poyori-wardrobe-grid">
+          ${Object.values(CONSOLE_SKINS || {}).map(sk => {
+            const unlockedSkins = pet.unlockedSkins || ['classic_wood'];
+            const isSkinOwned = unlockedSkins.includes(sk.id) || sk.cost === 0;
+            const isSkinActive = (pet.consoleSkin || 'classic_wood') === sk.id;
+            return `
+              <div class="poyori-wardrobe-item" style="border-left: 4px solid ${sk.shellBg};">
+                <div class="wardrobe-icon">${getPixelIconHtml('handheld_device', 20)}</div>
+                <div class="wardrobe-info">
+                  <div class="wardrobe-name">${escapeHtml(sk.name)} (${escapeHtml(sk.jaName)})</div>
+                  <div class="wardrobe-cost ${isSkinOwned ? '' : 'price-indicator-badge'}">
+                    ${isSkinOwned ? getTerm('owned', mode) : `<span class="price-coin-icon">${getPixelIconHtml('coin', 10)}</span> <span class="price-value">${sk.cost}</span>`}
+                  </div>
+                </div>
+                <div class="wardrobe-action">
+                  ${isSkinActive
+                    ? `<span class="equipped-tag">${getTerm('active', mode)}</span>`
+                    : isSkinOwned
+                      ? `<button class="equip-skin-btn equip-btn" data-skin="${sk.id}">${getTerm('equip', mode)}</button>`
+                      : `<button class="buy-skin-btn buy-btn ${this.state.koban < sk.cost ? 'insufficient-funds' : ''}" data-skin="${sk.id}" data-cost="${sk.cost}">${getTerm('buy', mode)}</button>`
+                  }
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
         <div class="poyori-subhead" style="margin-top: 10px;">${getPixelIconHtml('handheld_device', 14)} Retro Screen Palettes</div>
         <div class="poyori-palette-row">
@@ -591,17 +724,20 @@ export class HandheldModal {
               ${getPixelIconHtml('check', 10)} <span>Accountability Guard Active</span>
             </div>
             <div class="focus-distractions-pill">
-              ${getPixelIconHtml('cross', 10)} <span>Distractions caught: <b>${session.distractionsCount || 0}</b></span>
+              ${getPixelIconHtml('cross', 10)} <span>Distractions caught: <b>${session.distractionsCount || 0}</b> ${(session.distractionsCount || 0) === 0 ? '[FLOW 1.5x]' : ''}</span>
             </div>
 
-            <button class="stop-focus-btn" id="stop-focus-btn">Stop Focus Session</button>
+            <div style="display: flex; gap: 6px; margin-top: 6px;">
+              <button class="start-focus-btn" id="complete-focus-btn" style="flex: 1; padding: 5px;">Complete Session</button>
+              <button class="stop-focus-btn" id="stop-focus-btn" style="flex: 1; margin-top: 0;">Stop Session</button>
+            </div>
           </div>
 
           <div class="focus-rewards-card active">
             <div class="rewards-card-header">${getPixelIconHtml('star', 12)} Guaranteed Completion Reward</div>
             <div class="rewards-row">
-              <span class="reward-pill">${getPixelIconHtml('spark', 10)} +${Math.round((session.durationSeconds || 1500) / 30)} Discipline XP</span>
-              <span class="reward-pill">${getPixelIconHtml('coin', 10)} +${Math.round((session.durationSeconds || 1500) / 60)} Koban</span>
+              <span class="reward-pill">${getPixelIconHtml('spark', 10)} +${Math.round(((session.durationSeconds || 1500) / 60) * 6 * ((session.distractionsCount || 0) === 0 ? 1.5 : 1))} XP</span>
+              <span class="reward-pill">${getPixelIconHtml('coin', 10)} +${Math.round(((session.durationSeconds || 1500) / 60) * 2 * ((session.distractionsCount || 0) === 0 ? 1.5 : 1))} Koban</span>
             </div>
           </div>
         </div>
@@ -641,15 +777,22 @@ export class HandheldModal {
             <button class="duration-btn ${dur === 60 ? 'active' : ''}" data-mins="60">60m</button>
           </div>
 
+          <div style="margin-top: 8px; display: flex; align-items: center; justify-content: space-between; font-size: 9px;">
+            <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+              <input type="checkbox" id="device-focus-shield-chk" ${this.state.settings && this.state.settings.focusShieldEnabled ? 'checked' : ''}>
+              ${getPixelIconHtml('shield', 10)} <span>Focus Shield (Auto-block distractions)</span>
+            </label>
+          </div>
+
           <button class="start-focus-btn" id="start-focus-btn">Start Focus Session</button>
         </div>
 
         <!-- Focus Session Rewards & Streak Card -->
         <div class="focus-rewards-card">
-          <div class="rewards-card-header">${getPixelIconHtml('star', 12)} Session Completion Bonus</div>
+          <div class="rewards-card-header">${getPixelIconHtml('star', 12)} Session Completion Bonus (Flow 1.5x)</div>
           <div class="rewards-row">
-            <span class="reward-pill">${getPixelIconHtml('spark', 10)} +${dur * 2} Discipline XP</span>
-            <span class="reward-pill">${getPixelIconHtml('coin', 10)} +${dur} Koban</span>
+            <span class="reward-pill">${getPixelIconHtml('spark', 10)} +${Math.round(dur * 6 * 1.5)} Flow XP</span>
+            <span class="reward-pill">${getPixelIconHtml('coin', 10)} +${Math.round(dur * 2 * 1.5)} Flow Koban</span>
           </div>
           <div class="focus-shield-status">
             ${getPixelIconHtml('shield', 10)} <span>Accountability Guard Active: Off-task tab nudges enabled</span>
@@ -715,6 +858,16 @@ export class HandheldModal {
           <select id="setting-consequence">
             <option value="cozy" ${s.consequenceMode === 'cozy' ? 'selected' : ''}>Cozy (Gentle, No Death)</option>
             <option value="hardcore" ${s.consequenceMode === 'hardcore' ? 'selected' : ''}>Hardcore (Permadeath / Gūtara Branch)</option>
+          </select>
+        </div>
+
+        <!-- Living Habitat Diorama Backdrop -->
+        <div class="settings-row">
+          <label>Habitat Backdrop:</label>
+          <select id="setting-habitat-theme">
+            ${Object.values(HABITAT_THEMES || {}).map(ht => `
+              <option value="${ht.id}" ${(s.habitatTheme || 'auto') === ht.id ? 'selected' : ''}>${ht.name} (${ht.jaName})</option>
+            `).join('')}
           </select>
         </div>
 
@@ -875,6 +1028,15 @@ export class HandheldModal {
     }
 
     // In-Screen Direct Care Action Bar
+    const statusBagLink = this.modalEl.querySelector('#status-bag-link');
+    if (statusBagLink) {
+      statusBagLink.addEventListener('click', () => {
+        this.activeTab = 'food';
+        audioSynth.boop();
+        this.render();
+      });
+    }
+
     const careFeedBtn = this.modalEl.querySelector('#care-feed-btn');
     if (careFeedBtn) {
       careFeedBtn.addEventListener('click', () => {
@@ -1033,7 +1195,19 @@ export class HandheldModal {
         const taskItem = e.target.closest('.poyori-task-item');
         const id = taskItem.dataset.id;
         this.state.tasks = this.state.tasks.filter(t => t.id !== id);
+        if (this.state.activeTaskId === id) this.state.activeTaskId = null;
         audioSynth.boop();
+        this.onStateChange(this.state);
+        this.render();
+      });
+    });
+
+    this.modalEl.querySelectorAll('.task-pin-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.currentTarget.dataset.id;
+        const curPinned = (this.state.focusSession && this.state.focusSession.pinnedTaskId) || this.state.activeTaskId;
+        PoyoriEngine.pinTask(this.state, curPinned === id ? null : id);
+        audioSynth.chirp();
         this.onStateChange(this.state);
         this.render();
       });
@@ -1079,47 +1253,109 @@ export class HandheldModal {
     });
 
     // Wardrobe & Palettes
-    this.modalEl.querySelectorAll('.equip-btn').forEach(btn => {
+    this.modalEl.querySelectorAll('.equip-btn:not(.equip-skin-btn)').forEach(btn => {
       btn.addEventListener('click', () => {
         this.state.pet.accessory = btn.dataset.id;
+        if (Array.isArray(this.state.roster) && this.state.roster[this.state.activeRosterIndex || 0]) {
+          this.state.roster[this.state.activeRosterIndex || 0].accessory = this.state.pet.accessory;
+        }
         audioSynth.chirp();
         this.onStateChange(this.state);
         this.render();
       });
     });
 
-    this.modalEl.querySelectorAll('.buy-btn').forEach(btn => {
+    this.modalEl.querySelectorAll('.equip-skin-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const skinId = btn.dataset.skin;
+        PoyoriEngine.setConsoleSkin(this.state, skinId);
+        audioSynth.chirp();
+        this.onStateChange(this.state);
+        this.render();
+      });
+    });
+
+    this.modalEl.querySelectorAll('.buy-skin-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const skinId = btn.dataset.skin;
+        const skinMeta = CONSOLE_SKINS && CONSOLE_SKINS[skinId];
+        const res = PoyoriEngine.unlockConsoleSkin(this.state, skinId);
+        if (!res.success) {
+          audioSynth.boop();
+          if (this.celebrationModal) {
+            this.celebrationModal.show({
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Shopkeeper: "Save up more coins!"',
+              badgeText: 'NEED KOBAN',
+              desc: `${skinMeta?.name || 'This console skin'} costs ${res.cost || skinMeta?.cost} Koban, but you only have ${this.state.koban} Koban.\nComplete tasks or unlock its Achievement Medal to claim it!`,
+              iconKey: 'coin',
+              cost: res.cost || skinMeta?.cost,
+              actionLabel: 'Got it!'
+            });
+          }
+          return;
+        }
+        PoyoriEngine.setConsoleSkin(this.state, skinId);
+        audioSynth.shinkaFanfare();
+        this.onStateChange(this.state);
+        this.render();
+      });
+    });
+
+    this.modalEl.querySelectorAll('.buy-btn:not(.buy-skin-btn)').forEach(btn => {
       btn.addEventListener('click', () => {
         const cost = Number(btn.dataset.cost);
         const id = btn.dataset.id;
-        if (this.state.koban >= cost) {
-          this.state.koban -= cost;
-          if (!this.state.pet.unlockedAccessories.includes(id)) {
-            this.state.pet.unlockedAccessories.push(id);
-          }
-          this.onStateChange(this.state);
-          this.render();
+        const accItem = ACCESSORIES[id];
 
-          // Celebratory cosmetic unlock modal!
-          const accItem = ACCESSORIES[id];
-          if (accItem && this.celebrationModal) {
+        if (this.state.koban < cost) {
+          audioSynth.boop();
+          if (this.celebrationModal) {
             this.celebrationModal.show({
-              type: 'cosmetic',
-              title: 'NEW COSMETIC UNLOCKED!',
-              subtitle: 'Omedetou! Rare Wardrobe Unlocked!',
-              name: `${accItem.name} (${accItem.jaName})`,
-              badgeText: 'SHOP TREASURE',
-              spriteUrl: getPixelIconHtml(accItem.iconKey || 'crown', 64),
-              description: `You saved ${cost} Koban to acquire this exquisite accessory! Dress Poyori to stand out on your productivity journeys.`,
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Shopkeeper: "Save up more coins!"',
+              badgeText: 'NEED KOBAN',
+              desc: `${accItem?.name || 'This accessory'} costs ${cost} Koban, but you only have ${this.state.koban} Koban.\nComplete tasks or focus sessions to earn coins!`,
+              iconKey: 'coin',
               cost: cost,
-              actionLabel: 'Equip Now!',
-              onAction: () => {
-                this.state.pet.accessory = id;
-                this.onStateChange(this.state);
-                this.render();
-              }
+              actionLabel: 'Got it!'
             });
+          } else {
+            alert(`Not enough Koban! Need ${cost} Koban, you have ${this.state.koban}.`);
           }
+          return;
+        }
+
+        this.state.koban -= cost;
+        if (!this.state.pet.unlockedAccessories.includes(id)) {
+          this.state.pet.unlockedAccessories.push(id);
+        }
+        this.onStateChange(this.state);
+        this.render();
+
+        // Celebratory cosmetic unlock modal!
+        if (accItem && this.celebrationModal) {
+          this.celebrationModal.show({
+            type: 'cosmetic',
+            title: 'NEW COSMETIC UNLOCKED!',
+            subtitle: 'Omedetou! Rare Wardrobe Unlocked!',
+            name: `${accItem.name} (${accItem.jaName})`,
+            badgeText: 'SHOP TREASURE',
+            spriteUrl: getPixelIconHtml(accItem.iconKey || 'crown', 64),
+            description: `You saved ${cost} Koban to acquire this exquisite accessory! Dress Poyori to stand out on your productivity journeys.`,
+            cost: cost,
+            actionLabel: 'Equip Now!',
+            onAction: () => {
+              this.state.pet.accessory = id;
+              if (Array.isArray(this.state.roster) && this.state.roster[this.state.activeRosterIndex || 0]) {
+                this.state.roster[this.state.activeRosterIndex || 0].accessory = this.state.pet.accessory;
+              }
+              this.onStateChange(this.state);
+              this.render();
+            }
+          });
         }
       });
     });
@@ -1194,6 +1430,16 @@ export class HandheldModal {
       });
     }
 
+    const habitatSelect = this.modalEl.querySelector('#setting-habitat-theme');
+    if (habitatSelect) {
+      habitatSelect.addEventListener('change', (e) => {
+        PoyoriEngine.setHabitatTheme(this.state, e.target.value);
+        audioSynth.chirp();
+        this.onStateChange(this.state);
+        this.render();
+      });
+    }
+
     const volSlider = this.modalEl.querySelector('#setting-volume');
     if (volSlider) {
       volSlider.addEventListener('input', (e) => {
@@ -1252,7 +1498,21 @@ export class HandheldModal {
           if (this.state.koban >= 15) {
             PoyoriEngine.buyFoodItem(this.state, 'yakuso');
           } else {
-            alert('You need 15 Koban to purchase Yakusō (Herbal Medicine) from the market!');
+            audioSynth.boop();
+            if (this.celebrationModal) {
+              this.celebrationModal.show({
+                type: 'alert',
+                title: 'NOT ENOUGH KOBAN!',
+                subtitle: 'Medicine Shortage',
+                badgeText: 'NEED KOBAN',
+                desc: 'You need 15 Koban to purchase Yakusō (Herbal Medicine) from the market!\nComplete tasks or focus sessions to earn Koban.',
+                iconKey: 'herb_leaf',
+                cost: 15,
+                actionLabel: 'Got it!'
+              });
+            } else {
+              alert('You need 15 Koban to purchase Yakusō (Herbal Medicine) from the market!');
+            }
             return;
           }
         }
@@ -1288,8 +1548,28 @@ export class HandheldModal {
       startFocusBtn.addEventListener('click', () => {
         const disc = this.selectedFocusDiscipline || (this.state.pet.activeDisciplines && this.state.pet.activeDisciplines[0]) || 'coding';
         const dur = this.focusDuration || 25;
-        PoyoriEngine.startFocusSession(this.state, { discipline: disc, durationMinutes: dur });
+        const shieldChk = this.modalEl.querySelector('#device-focus-shield-chk');
+        const shieldOn = shieldChk ? !!shieldChk.checked : !!(this.state.settings && this.state.settings.focusShieldEnabled);
+        if (this.state.settings) this.state.settings.focusShieldEnabled = shieldOn;
+        PoyoriEngine.startFocusSession(this.state, {
+          discipline: disc,
+          durationMinutes: dur,
+          pinnedTaskId: this.state.activeTaskId || null,
+          focusShield: shieldOn
+        });
         audioSynth.shinkaFanfare();
+        this.onStateChange(this.state);
+        this.render();
+      });
+    }
+
+    const completeFocusBtn = this.modalEl.querySelector('#complete-focus-btn');
+    if (completeFocusBtn) {
+      completeFocusBtn.addEventListener('click', () => {
+        this.stopFocusCountdown();
+        PoyoriEngine.completeFocusSession(this.state);
+        audioSynth.shinkaFanfare();
+        this.onPetAction('cheer');
         this.onStateChange(this.state);
         this.render();
       });
@@ -1310,11 +1590,45 @@ export class HandheldModal {
     this.modalEl.querySelectorAll('.buy-food-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.id;
+        const item = FOOD_ITEMS[id];
+        const cost = Number(btn.dataset.cost) || item?.cost || 10;
+
+        if (this.state.koban < cost) {
+          audioSynth.boop();
+          if (this.celebrationModal) {
+            this.celebrationModal.show({
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Shopkeeper: "Come back with more coins!"',
+              badgeText: 'NEED KOBAN',
+              desc: `${item?.name || 'This snack'} costs ${cost} Koban, but you only have ${this.state.koban} Koban.\nComplete trials or focus sessions to earn Koban!`,
+              iconKey: 'coin',
+              cost: cost,
+              actionLabel: 'Got it!'
+            });
+          } else {
+            alert(`Not enough Koban! ${item?.name} costs ${cost} Koban, but you only have ${this.state.koban} Koban.`);
+          }
+          return;
+        }
+
         const res = PoyoriEngine.buyFoodItem(this.state, id);
         if (res.success) {
-          audioSynth.taskDone();
+          audioSynth.coin();
           this.onStateChange(this.state);
           this.render();
+
+          if (this.celebrationModal) {
+            this.celebrationModal.show({
+              type: 'purchase',
+              title: 'PURCHASE SUCCESSFUL!',
+              subtitle: 'Added to your Bag (持ち物)',
+              badgeText: 'BAG UPDATED',
+              desc: `Bought 1x ${item.name} (${item.jaName}) for ${cost} Koban!\nRemaining: ${this.state.koban} Koban.\nYou now have x${res.count} in your Bag!`,
+              iconKey: item.iconKey || 'apple',
+              actionLabel: 'Put in Bag'
+            });
+          }
         } else {
           audioSynth.boop();
         }

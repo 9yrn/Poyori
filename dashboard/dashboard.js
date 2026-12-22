@@ -5,7 +5,7 @@
  */
 
 import { getState, saveState, subscribeState } from '../shared/storage.js';
-import { CREATURES, STAGES, FOOD_ITEMS, ACCESSORIES, PALETTES, DOMAIN_PRESETS, getTerm, DEFAULT_STATE, getCreatureSound } from '../shared/constants.js';
+import { CREATURES, STAGES, FOOD_ITEMS, ACCESSORIES, PALETTES, DOMAIN_PRESETS, BRANCHES, ACHIEVEMENTS, CONSOLE_SKINS, HABITAT_THEMES, getTerm, DEFAULT_STATE, getCreatureSound } from '../shared/constants.js';
 import { PoyoriEngine } from '../shared/game-engine.js';
 import { getCreatureSprite } from '../content/sprites.js';
 import { audioSynth } from '../ui/audio.js';
@@ -157,7 +157,7 @@ function renderSidebar() {
   const pet = state.pet;
   const brandImg = document.getElementById('brand-sprite');
   const isPetted = Date.now() - (pet.lastPettedAt || 0) < 2500;
-  brandImg.src = getCreatureSprite(pet.creatureId, isPetted ? 'petted' : 'idle1', pet.accessory);
+  brandImg.src = getCreatureSprite(pet.creatureId, isPetted ? 'petted' : 'idle1', pet.accessory, pet.theme || 'classic_default');
 
   document.getElementById('sidebar-coin-label').innerHTML = `${getPixelIconHtml('coin', 14)} Koban:`;
   document.getElementById('sidebar-streak-label').innerHTML = `${getPixelIconHtml('flame', 14)} Streak:`;
@@ -307,6 +307,40 @@ function renderOverview() {
     const px = state.settings?.petSizePx || 64;
     spriteImg.style.width = `${px}px`;
     spriteImg.style.height = `${px}px`;
+    const isKomyo = Boolean(pet.isKomyo);
+    const isHighBond = Boolean((pet.kizuna || 0) >= 80);
+    spriteImg.style.filter = isKomyo
+      ? 'drop-shadow(0 0 8px #fedb72) drop-shadow(0 2px 4px rgba(0,0,0,0.3))'
+      : isHighBond
+        ? 'drop-shadow(0 0 6px #fd79a8) drop-shadow(0 2px 4px rgba(0,0,0,0.3))'
+        : '';
+  }
+
+  // Update Living Habitat Diorama & Focus Study Prop on Dashboard Stage
+  const dioramaEl = document.getElementById('dash-screen-diorama');
+  if (dioramaEl) {
+    const phase = PoyoriEngine.getHabitatPhase(state);
+    dioramaEl.classList.remove('habitat-morning', 'habitat-day', 'habitat-sunset', 'habitat-night');
+    dioramaEl.classList.add(`habitat-${phase}`);
+    dioramaEl.dataset.habitat = phase;
+  }
+  const studyPropEl = document.getElementById('dash-focus-study-prop');
+  if (studyPropEl) {
+    if (state.focusSession && state.focusSession.isActive) {
+      const propMap = {
+        coding: 'prop_coding', denki: 'prop_coding',
+        creative: 'prop_creative',
+        literature: 'prop_literature', monogatari: 'prop_literature',
+        research: 'prop_research', chishiki: 'prop_research',
+        gaming: 'prop_gaming',
+        personal: 'prop_personal'
+      };
+      const disc = state.focusSession.discipline || 'coding';
+      studyPropEl.innerHTML = getPixelIconHtml(propMap[disc] || 'prop_coding', 16);
+      studyPropEl.style.display = 'inline-block';
+    } else {
+      studyPropEl.style.display = 'none';
+    }
   }
 
   const stageTitleEl = document.getElementById('overview-stage-title');
@@ -410,10 +444,14 @@ function renderOverview() {
   const statTasksDone = document.getElementById('stat-tasks-done');
   if (statTasksDone) statTasksDone.textContent = state.stats?.totalTasksDone || 0;
 
+  const eduMap = state.stats?.totalMinutesEdu || {};
   const totalStudyMinutes = Math.round(
-    (state.stats?.totalMinutesEdu?.denki || 0) +
-    (state.stats?.totalMinutesEdu?.chishiki || 0) +
-    (state.stats?.totalMinutesEdu?.monogatari || 0)
+    Math.max(eduMap.coding || 0, eduMap.denki || 0) +
+    (eduMap.creative || 0) +
+    Math.max(eduMap.literature || 0, eduMap.monogatari || 0) +
+    Math.max(eduMap.research || 0, eduMap.chishiki || 0) +
+    (eduMap.gaming || 0) +
+    (eduMap.personal || 0)
   );
   const statStudy = document.getElementById('stat-study-time');
   if (statStudy) statStudy.textContent = `${totalStudyMinutes}m`;
@@ -432,7 +470,21 @@ function renderOverview() {
         if (state.koban >= 15) {
           PoyoriEngine.buyFoodItem(state, 'yakuso');
         } else {
-          alert('Need 15 Koban for Yakusō Medicine!');
+          audioSynth.boop();
+          if (celebrationModal) {
+            celebrationModal.show({
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Medicine Shortage',
+              badgeText: 'NEED KOBAN',
+              desc: 'Need 15 Koban for Yakusō Medicine to cure sickness!\nComplete trials or study sessions to earn coins.',
+              iconKey: 'herb_leaf',
+              cost: 15,
+              actionLabel: 'Got it!'
+            });
+          } else {
+            alert('Need 15 Koban for Yakusō Medicine!');
+          }
           return;
         }
       }
@@ -448,9 +500,41 @@ function renderOverview() {
   // Focus Session Controls in Overview
   const focusCountdown = document.getElementById('dash-focus-countdown');
   const startFocusBtn = document.getElementById('dash-start-focus-btn');
+  const completeFocusBtn = document.getElementById('dash-complete-focus-btn');
   const stopFocusBtn = document.getElementById('dash-stop-focus-btn');
   const discSelect = document.getElementById('dash-focus-discipline');
   const durSelect = document.getElementById('dash-focus-duration');
+  const taskSelect = document.getElementById('dash-focus-task-select');
+  const shieldChk = document.getElementById('dash-focus-shield-chk');
+  const focusMetaRow = document.getElementById('dash-focus-meta-row');
+
+  if (focusMetaRow) {
+    const flowStreak = state.stats?.flowStreak || 0;
+    const bondActive = (state.pet?.kizuna || 0) >= 80;
+    focusMetaRow.textContent = `Flow Streak: ${flowStreak} | Zero-Distraction = 1.5x Flow Bonus` + (bondActive ? ' | [BOND BOOST +20% ACTIVE]' : '');
+  }
+
+  if (shieldChk && state.settings) {
+    shieldChk.checked = !!state.settings.focusShieldEnabled;
+    shieldChk.onchange = async () => {
+      state.settings.focusShieldEnabled = !!shieldChk.checked;
+      if (state.focusSession && state.focusSession.isActive) {
+        state.focusSession.focusShield = !!shieldChk.checked;
+      }
+      await saveState(state);
+    };
+  }
+
+  if (taskSelect) {
+    const incompleteTasks = (state.tasks || []).filter(t => !t.completed);
+    const currentPinned = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId || '';
+    taskSelect.innerHTML = `<option value="">-- Optional: Pin Active Task --</option>` +
+      incompleteTasks.map(t => `<option value="${escapeHtml(t.id)}" ${t.id === currentPinned ? 'selected' : ''}>${escapeHtml(t.title)}</option>`).join('');
+    taskSelect.onchange = async () => {
+      PoyoriEngine.pinTask(state, taskSelect.value || null);
+      await saveState(state);
+    };
+  }
 
   if (state.focusSession && state.focusSession.isActive) {
     if (focusCountdown) {
@@ -460,6 +544,19 @@ function renderOverview() {
       focusCountdown.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     }
     if (startFocusBtn) startFocusBtn.style.display = 'none';
+    if (completeFocusBtn) {
+      completeFocusBtn.style.display = 'inline-block';
+      completeFocusBtn.onclick = async () => {
+        if (dashFocusInterval) {
+          clearInterval(dashFocusInterval);
+          dashFocusInterval = null;
+        }
+        PoyoriEngine.completeFocusSession(state);
+        audioSynth.shinkaFanfare();
+        await saveState(state);
+        renderAll();
+      };
+    }
     if (stopFocusBtn) {
       stopFocusBtn.style.display = 'inline-block';
       stopFocusBtn.onclick = async () => {
@@ -482,17 +579,17 @@ function renderOverview() {
           return;
         }
 
-        if (state.focusSession.remainingSeconds > 0) {
-          state.focusSession.remainingSeconds -= 1;
-          const mins = Math.floor(state.focusSession.remainingSeconds / 60);
-          const secs = state.focusSession.remainingSeconds % 60;
+        const rem = state.focusSession.endsAt
+          ? Math.max(0, Math.ceil((state.focusSession.endsAt - Date.now()) / 1000))
+          : Math.max(0, (state.focusSession.remainingSeconds || 0) - 1);
+        state.focusSession.remainingSeconds = rem;
+
+        if (rem > 0) {
+          const mins = Math.floor(rem / 60);
+          const secs = rem % 60;
           const countdownEl = document.getElementById('dash-focus-countdown');
           if (countdownEl) {
             countdownEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-          }
-          if (state.focusSession.remainingSeconds % 5 === 0) {
-            state.focusSession.lastTickAt = Date.now();
-            await saveState(state);
           }
         } else {
           clearInterval(dashFocusInterval);
@@ -510,19 +607,25 @@ function renderOverview() {
       dashFocusInterval = null;
     }
     if (focusCountdown) focusCountdown.style.display = 'none';
+    if (completeFocusBtn) completeFocusBtn.style.display = 'none';
     if (stopFocusBtn) stopFocusBtn.style.display = 'none';
     if (startFocusBtn) {
       startFocusBtn.style.display = 'inline-block';
       startFocusBtn.onclick = async () => {
         const disc = discSelect?.value || 'coding';
         const dur = parseInt(durSelect?.value, 10) || 25;
-        PoyoriEngine.startFocusSession(state, { discipline: disc, durationMinutes: dur });
+        const pinnedTaskId = taskSelect?.value || state.activeTaskId || null;
+        const focusShield = shieldChk ? !!shieldChk.checked : false;
+        if (state.settings) state.settings.focusShieldEnabled = focusShield;
+        PoyoriEngine.startFocusSession(state, { discipline: disc, durationMinutes: dur, pinnedTaskId, focusShield });
         audioSynth.shinkaFanfare();
         await saveState(state);
         renderAll();
       };
     }
   }
+
+  renderAnalytics();
 
   // Apply active LCD palette to the preview frame
   const palette = PALETTES[state.pet.palette] || PALETTES.classic_lcd;
@@ -531,6 +634,64 @@ function renderOverview() {
     frame.style.background = palette.screenBg;
     frame.style.color = palette.dark;
   }
+}
+
+/**
+ * Renders 7-Day Productivity Chart & 6-Discipline Mastery Breakdown
+ */
+function renderAnalytics() {
+  const chartEl = document.getElementById('dash-7day-chart');
+  const barsEl = document.getElementById('dash-discipline-bars');
+  const badgesEl = document.getElementById('dash-analytics-summary-badges');
+  if (!chartEl || !barsEl) return;
+
+  const analytics = PoyoriEngine.getSevenDayAnalytics(state);
+  if (badgesEl) {
+    badgesEl.innerHTML = `
+      <span>${getPixelIconHtml('spark', 12)} Sessions: ${analytics.totalFocusSessions}</span>
+      <span>${getPixelIconHtml('flame', 12)} Focus Mins: ${analytics.totalFocusMinutes}m</span>
+      <span>${getPixelIconHtml('trophy', 12)} Best Flow: ${analytics.bestFlowStreak}</span>
+    `;
+  }
+
+  const maxDayMins = Math.max(30, ...analytics.days.map(d => (d.eduMinutes || 0) + (d.focusMinutes || 0)));
+  chartEl.innerHTML = analytics.days.map(day => {
+    const totalMins = Math.round(Math.max(day.eduMinutes || 0, day.focusMinutes || 0));
+    const heightPct = Math.max(8, Math.min(100, Math.round((totalMins / maxDayMins) * 100)));
+    return `
+      <div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px;" title="${day.date}: ${totalMins}m study/focus, ${day.tasksDone} tasks">
+        <span style="font-size: 9px; color: var(--accent-gold);">${totalMins}m</span>
+        <div style="width: 100%; max-width: 24px; height: ${heightPct}%; background: linear-gradient(180deg, #00e5ff, #0984e3); border: 1px solid #24140e; border-radius: 3px 3px 0 0;"></div>
+        <span style="font-size: 10px; color: #cbd5e1;">${escapeHtml(day.label)}</span>
+      </div>
+    `;
+  }).join('');
+
+  const branchColors = {
+    coding: '#00e5ff',
+    creative: '#ff007f',
+    literature: '#ff9f43',
+    research: '#9b59b6',
+    gaming: '#e74c3c',
+    personal: '#2ecc71'
+  };
+  const totalBranch = Math.max(1, analytics.totalBranchMinutes || 1);
+
+  barsEl.innerHTML = Object.entries(analytics.branchMinutes).map(([branchId, mins]) => {
+    const pct = analytics.totalBranchMinutes > 0 ? Math.round((mins / totalBranch) * 100) : 0;
+    const bMeta = (BRANCHES && BRANCHES[branchId]) || { name: branchId };
+    return `
+      <div style="display: flex; flex-direction: column; gap: 2px;">
+        <div style="display: flex; justify-content: space-between; font-size: 11px;">
+          <span>${escapeHtml(bMeta.name || branchId)}</span>
+          <span style="color: var(--accent-gold);">${mins}m (${pct}%)</span>
+        </div>
+        <div style="height: 7px; background: rgba(0,0,0,0.35); border-radius: 4px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08);">
+          <div style="width: ${pct}%; height: 100%; background: ${branchColors[branchId] || '#00e5ff'};"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 
@@ -651,7 +812,7 @@ function setupOverviewActions() {
 function renderBestiary() {
   const container = document.getElementById('bestiary-grid');
   if (!container) return;
-  const discovered = state.stats.evolutionsDiscovered || [];
+  PoyoriEngine.syncDiscoveredCreatures(state);
 
   const filterBtns = document.querySelectorAll('.filter-chip');
   filterBtns.forEach(btn => {
@@ -670,7 +831,7 @@ function renderBestiary() {
   });
 
   container.innerHTML = allCreatures.map(c => {
-    const isKnown = discovered.includes(c.id);
+    const isKnown = PoyoriEngine.isCreatureDiscovered(state, c.id);
     const sprite = isKnown ? getCreatureSprite(c.id, 'idle1') : '';
     return `
       <div class="creature-card ${isKnown ? 'discovered' : 'undiscovered'}">
@@ -684,7 +845,32 @@ function renderBestiary() {
     `;
   }).join('');
 
+  renderAchievements();
   renderCompanionRoster();
+}
+
+/**
+ * Renders Unlockable Productivity & Care Achievement Medals in Zukan tab
+ */
+function renderAchievements() {
+  const grid = document.getElementById('dash-achievements-grid');
+  if (!grid || !ACHIEVEMENTS) return;
+  PoyoriEngine.checkAchievements(state);
+  const unlocked = (state.stats && state.stats.unlockedAchievements) || [];
+
+  grid.innerHTML = Object.values(ACHIEVEMENTS).map(medal => {
+    const isUnlocked = unlocked.includes(medal.id);
+    return `
+      <div class="wardrobe-card" style="opacity: ${isUnlocked ? '1' : '0.6'}; border-color: ${isUnlocked ? 'var(--accent-gold)' : 'inherit'};">
+        <div class="wardrobe-card-icon">${getPixelIconHtml(isUnlocked ? (medal.iconKey || 'trophy') : 'mystery', 24)}</div>
+        <strong>${escapeHtml(medal.name)} (${escapeHtml(medal.jaName)})</strong>
+        <small style="display: block; margin: 4px 0;">${escapeHtml(medal.desc)}</small>
+        <span style="font-size: 11px; font-weight: bold; color: ${isUnlocked ? 'var(--accent-green)' : 'var(--accent-gold)'};">
+          ${isUnlocked ? `${getPixelIconHtml('check', 10)} Unlocked (+${medal.rewardKoban} Koban)` : `Reward: +${medal.rewardKoban} Koban`}
+        </span>
+      </div>
+    `;
+  }).join('');
 }
 
 /**
@@ -697,7 +883,7 @@ function renderCompanionRoster() {
   rosterGrid.innerHTML = roster.map((comp, idx) => {
     const isAct = idx === (state.activeRosterIndex || 0);
     const cMeta = CREATURES[comp.creatureId] || CREATURES.denki_tamago;
-    const compSprite = getCreatureSprite(comp.creatureId, 'idle1', 'none', comp.theme || 'classic_default');
+    const compSprite = getCreatureSprite(comp.creatureId, 'idle1', isAct ? state.pet.accessory : (comp.accessory || 'none'), comp.theme || 'classic_default');
     return `
       <div class="wardrobe-card" style="position: relative; border-color: ${isAct ? 'var(--accent-cyan)' : 'inherit'};">
         <img src="${compSprite}" alt="${escapeHtml(comp.name)}" style="width: 48px; height: 48px; image-rendering: pixelated; margin: 0 auto 6px auto; display: block;" />
@@ -751,15 +937,20 @@ function renderCompanionRoster() {
 function renderTasks() {
   const taskListEl = document.getElementById('dash-task-list');
   const tasks = state.tasks || [];
+  const pinnedId = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId;
 
-  taskListEl.innerHTML = tasks.length ? tasks.map(t => `
-    <div class="task-item-dash ${t.completed ? 'done' : ''}" data-id="${t.id}">
+  taskListEl.innerHTML = tasks.length ? tasks.map(t => {
+    const isPinned = !t.completed && t.id === pinnedId;
+    return `
+    <div class="task-item-dash ${t.completed ? 'done' : ''}" data-id="${t.id}" style="${isPinned ? 'border-color: var(--accent-cyan); background: rgba(0,229,255,0.08);' : ''}">
       <input type="checkbox" class="task-chk-dash" ${t.completed ? 'checked' : ''} ${t.completed ? 'disabled' : ''}>
-      <span>${t.title}</span>
+      <span style="flex: 1;">${isPinned ? getPixelIconHtml('pin', 12) + ' ' : ''}${escapeHtml(t.title)}</span>
       <strong style="color: var(--accent-gold);">+${getPixelIconHtml('coin', 12)} ${t.coins}</strong>
+      ${!t.completed ? `<button class="task-pin-dash btn-secondary" data-id="${t.id}" style="padding: 2px 8px; font-size: 10px;">${isPinned ? 'Pinned' : 'Pin to HUD'}</button>` : ''}
       <button class="task-del-dash" style="background: none; border: none; color: #ff7675; cursor: pointer;">${getPixelIconHtml('cross', 10)}</button>
     </div>
-  `).join('') : '<p class="section-desc">No tasks active. Add one above!</p>';
+  `;
+  }).join('') : '<p class="section-desc">No tasks active. Add one above!</p>';
 
   // Bind checkbox and delete
   taskListEl.querySelectorAll('.task-chk-dash').forEach(chk => {
@@ -804,9 +995,21 @@ function renderTasks() {
     btn.onclick = async (e) => {
       const id = e.target.closest('.task-item-dash').dataset.id;
       state.tasks = state.tasks.filter(t => t.id !== id);
+      if (state.activeTaskId === id) state.activeTaskId = null;
       audioSynth.boop();
       await saveState(state);
-      renderTasks();
+      renderAll();
+    };
+  });
+
+  taskListEl.querySelectorAll('.task-pin-dash').forEach(btn => {
+    btn.onclick = async (e) => {
+      const id = e.currentTarget.dataset.id;
+      const curPinned = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId;
+      PoyoriEngine.pinTask(state, curPinned === id ? null : id);
+      audioSynth.chirp();
+      await saveState(state);
+      renderAll();
     };
   });
 
@@ -867,7 +1070,7 @@ function renderWardrobe() {
           ? '<span style="color: var(--accent-green); font-size: 11px;">Active</span>'
           : isOwned 
             ? `<button class="btn-primary acc-equip-btn" data-id="${acc.id}">Equip</button>`
-            : `<button class="btn-secondary acc-buy-btn" data-id="${acc.id}" data-cost="${acc.cost}" ${state.koban < acc.cost ? 'disabled' : ''}>Buy</button>`
+            : `<button class="btn-secondary acc-buy-btn ${state.koban < acc.cost ? 'insufficient-funds' : ''}" data-id="${acc.id}" data-cost="${acc.cost}">Buy</button>`
         }
       </div>
     `;
@@ -876,6 +1079,9 @@ function renderWardrobe() {
   grid.querySelectorAll('.acc-equip-btn').forEach(b => {
     b.onclick = async () => {
       pet.accessory = b.dataset.id;
+      if (Array.isArray(state.roster) && state.roster[state.activeRosterIndex || 0]) {
+        state.roster[state.activeRosterIndex || 0].accessory = pet.accessory;
+      }
       audioSynth.chirp();
       await saveState(state);
       renderAll();
@@ -886,37 +1092,121 @@ function renderWardrobe() {
     b.onclick = async () => {
       const cost = Number(b.dataset.cost);
       const id = b.dataset.id;
-      if (state.koban >= cost) {
-        state.koban -= cost;
-        if (!pet.unlockedAccessories.includes(id)) {
-          pet.unlockedAccessories.push(id);
-        }
-        await saveState(state);
-        renderAll();
+      const acc = ACCESSORIES[id];
 
-        // Celebratory cosmetic unlock modal!
-        const accItem = ACCESSORIES[id];
-        if (accItem && celebrationModal) {
+      if (state.koban < cost) {
+        audioSynth.boop();
+        if (celebrationModal) {
           celebrationModal.show({
-            type: 'cosmetic',
-            title: 'NEW COSMETIC UNLOCKED!',
-            subtitle: 'Omedetou! Rare Wardrobe Unlocked!',
-            name: `${accItem.name} (${accItem.jaName})`,
-            badgeText: 'SHOP TREASURE',
-            spriteUrl: getPixelIconHtml(accItem.iconKey || 'crown', 64),
-            description: `You saved ${cost} Koban to acquire this exquisite accessory! Dress Poyori to stand out on your productivity journeys.`,
+            type: 'alert',
+            title: 'NOT ENOUGH KOBAN!',
+            subtitle: 'Shopkeeper: "Save up more coins!"',
+            badgeText: 'NEED KOBAN',
+            desc: `${acc?.name || 'This accessory'} costs ${cost} Koban, but you only have ${state.koban} Koban.\nComplete tasks or study sessions to earn coins!`,
+            iconKey: 'coin',
             cost: cost,
-            actionLabel: 'Equip Now!',
-            onAction: async () => {
-              pet.accessory = id;
-              await saveState(state);
-              renderAll();
-            }
+            actionLabel: 'Got it!'
           });
+        } else {
+          alert(`Not enough Koban! Need ${cost} Koban, you have ${state.koban}.`);
         }
+        return;
+      }
+
+      state.koban -= cost;
+      if (!pet.unlockedAccessories.includes(id)) {
+        pet.unlockedAccessories.push(id);
+      }
+      await saveState(state);
+      renderAll();
+
+      // Celebratory cosmetic unlock modal!
+      if (acc && celebrationModal) {
+        celebrationModal.show({
+          type: 'cosmetic',
+          title: 'NEW COSMETIC UNLOCKED!',
+          subtitle: 'Omedetou! Rare Wardrobe Unlocked!',
+          name: `${acc.name} (${acc.jaName})`,
+          badgeText: 'SHOP TREASURE',
+          spriteUrl: getPixelIconHtml(acc.iconKey || 'crown', 64),
+          description: `You saved ${cost} Koban to acquire this exquisite accessory! Dress Poyori to stand out on your productivity journeys.`,
+          cost: cost,
+          actionLabel: 'Equip Now!',
+          onAction: async () => {
+            pet.accessory = id;
+            if (Array.isArray(state.roster) && state.roster[state.activeRosterIndex || 0]) {
+              state.roster[state.activeRosterIndex || 0].accessory = pet.accessory;
+            }
+            await saveState(state);
+            renderAll();
+          }
+        });
       }
     };
   });
+
+  // Console Hardware Shell Skins
+  const skinsGrid = document.getElementById('console-skins-grid');
+  if (skinsGrid && CONSOLE_SKINS) {
+    PoyoriEngine.checkAchievements(state);
+    const unlockedSkins = pet.unlockedSkins || ['classic_wood'];
+    const activeSkin = pet.consoleSkin || 'classic_wood';
+    skinsGrid.innerHTML = Object.values(CONSOLE_SKINS).map(sk => {
+      const isOwned = unlockedSkins.includes(sk.id) || sk.cost === 0;
+      const isEquipped = activeSkin === sk.id;
+      return `
+        <div class="wardrobe-card" style="border-top: 4px solid ${sk.shellBg};">
+          <div class="wardrobe-card-icon">${getPixelIconHtml('handheld_device', 24)}</div>
+          <strong>${escapeHtml(sk.name)} (${escapeHtml(sk.jaName)})</strong>
+          <small style="display: block; margin: 4px 0;">${escapeHtml(sk.desc)}</small>
+          <small>${isOwned ? 'Owned' : `${getPixelIconHtml('coin', 12)} ${sk.cost}`}</small>
+          ${isEquipped
+            ? '<span style="color: var(--accent-green); font-size: 11px; font-weight: bold;">Active Shell</span>'
+            : isOwned
+              ? `<button class="btn-primary skin-equip-btn" data-skin="${sk.id}">Equip Shell</button>`
+              : `<button class="btn-secondary skin-buy-btn ${state.koban < sk.cost ? 'insufficient-funds' : ''}" data-skin="${sk.id}" data-cost="${sk.cost}">Unlock (${sk.cost})</button>`
+          }
+        </div>
+      `;
+    }).join('');
+
+    skinsGrid.querySelectorAll('.skin-equip-btn').forEach(b => {
+      b.onclick = async () => {
+        PoyoriEngine.setConsoleSkin(state, b.dataset.skin);
+        audioSynth.chirp();
+        await saveState(state);
+        renderAll();
+      };
+    });
+
+    skinsGrid.querySelectorAll('.skin-buy-btn').forEach(b => {
+      b.onclick = async () => {
+        const skinId = b.dataset.skin;
+        const sk = CONSOLE_SKINS[skinId];
+        const res = PoyoriEngine.unlockConsoleSkin(state, skinId);
+        if (!res.success) {
+          audioSynth.boop();
+          if (celebrationModal) {
+            celebrationModal.show({
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Shopkeeper: "Save up more coins!"',
+              badgeText: 'NEED KOBAN',
+              desc: `${sk?.name || 'This console shell'} costs ${res.cost || sk?.cost} Koban, but you only have ${state.koban} Koban.\nComplete tasks or unlock its Achievement Medal to claim it!`,
+              iconKey: 'coin',
+              cost: res.cost || sk?.cost,
+              actionLabel: 'Got it!'
+            });
+          }
+          return;
+        }
+        PoyoriEngine.setConsoleSkin(state, skinId);
+        audioSynth.shinkaFanfare();
+        await saveState(state);
+        renderAll();
+      };
+    });
+  }
 
   // Palettes
   const paletteRow = document.getElementById('palette-choices-row');
@@ -937,47 +1227,135 @@ function renderWardrobe() {
 }
 
 /**
- * Renders Mochimori Market (Provisions & Medicine)
+ * Renders Mochimori Market (Provisions & Medicine) & In-Bag Inventory
  */
 function renderMarket() {
   const grid = document.getElementById('market-items-grid');
-  if (!grid) return;
+  const bagShelf = document.getElementById('bag-items-shelf');
+  const bagCountEl = document.getElementById('dash-bag-count');
+  const bagIcon = document.getElementById('dash-bag-icon');
+  if (bagIcon) bagIcon.innerHTML = getPixelIconHtml('bag', 14);
+
   const inv = state.inventory || {};
+  const totalInBag = Object.values(inv).reduce((sum, q) => sum + q, 0);
+  if (bagCountEl) bagCountEl.textContent = `${totalInBag} in Bag`;
 
-  grid.innerHTML = Object.values(FOOD_ITEMS).map(food => {
-    const qty = inv[food.id] || 0;
-    const canAfford = state.koban >= food.cost;
-    const effectDesc = food.curesIllness 
-      ? 'Cures sickness & restores health' 
-      : `+${food.hungerRestore} Hunger, +${food.energyRestore} Energy`;
+  // 1. Render items currently in user's bag
+  if (bagShelf) {
+    const bagItems = Object.values(FOOD_ITEMS).filter(food => (inv[food.id] || 0) > 0);
+    if (bagItems.length > 0) {
+      bagShelf.innerHTML = bagItems.map(food => {
+        const qty = inv[food.id] || 0;
+        return `
+          <div class="wardrobe-card in-bag-card">
+            <div class="wardrobe-card-icon">${getPixelIconHtml(food.iconKey || 'apple', 24)}</div>
+            <strong>${food.name} (${food.jaName})</strong>
+            <p style="font-size: 8px; color: var(--c-parchment-dark); margin: 2px 0;">${food.desc}</p>
+            <small style="color: var(--accent-gold); font-weight: bold;">In Bag: x${qty}</small>
+            <button class="btn-primary bag-feed-btn" data-id="${food.id}" style="margin-top: 6px; width: 100%;">
+              Feed Poyori
+            </button>
+          </div>
+        `;
+      }).join('');
 
-    return `
-      <div class="wardrobe-card">
-        <div class="wardrobe-card-icon">${getPixelIconHtml(food.iconKey || 'apple', 24)}</div>
-        <strong>${food.name} (${food.jaName})</strong>
-        <p style="font-size: 8px; color: var(--c-parchment-dark); margin: 2px 0;">${food.desc || effectDesc}</p>
-        <small style="color: var(--accent-cyan); font-weight: bold;">In Bag: x${qty}</small>
-        <button class="btn-primary market-buy-btn" data-id="${food.id}" data-cost="${food.cost}" ${!canAfford ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''}>
-          ${getPixelIconHtml('coin', 11)} ${food.cost} Buy
-        </button>
-      </div>
-    `;
-  }).join('');
+      bagShelf.querySelectorAll('.bag-feed-btn').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.id;
+          const res = PoyoriEngine.feed(state, id);
+          if (res.success) {
+            audioSynth.munch();
+            await saveState(state);
+            renderSidebar();
+            renderMarket();
+            renderOverview();
+          } else {
+            audioSynth.boop();
+          }
+        };
+      });
+    } else {
+      bagShelf.innerHTML = `
+        <div style="grid-column: 1 / -1; padding: 16px; text-align: center; background: rgba(0,0,0,0.2); border: 1px dashed var(--c-border); border-radius: 6px;">
+          <p style="font-family: var(--font-head); font-size: 10px; color: var(--c-parchment-light); margin-bottom: 4px;">Your Bag is empty (0 snacks).</p>
+          <p style="font-size: 9px; color: var(--c-parchment-dark);">Purchase snacks from the Provisions Market below or complete tasks to fill your pantry!</p>
+        </div>
+      `;
+    }
+  }
 
-  grid.querySelectorAll('.market-buy-btn').forEach(b => {
-    b.onclick = async () => {
-      const id = b.dataset.id;
-      const res = PoyoriEngine.buyFoodItem(state, id);
-      if (res.success) {
-        audioSynth.coin();
-        await saveState(state);
-        renderSidebar();
-        renderMarket();
-      } else {
-        audioSynth.error();
-      }
-    };
-  });
+  // 2. Render market shelves
+  if (grid) {
+    grid.innerHTML = Object.values(FOOD_ITEMS).map(food => {
+      const qty = inv[food.id] || 0;
+      const canAfford = state.koban >= food.cost;
+      const effectDesc = food.curesIllness 
+        ? 'Cures sickness & restores health' 
+        : `+${food.hungerRestore} Hunger, +${food.energyRestore} Energy`;
+
+      return `
+        <div class="wardrobe-card">
+          <div class="wardrobe-card-icon">${getPixelIconHtml(food.iconKey || 'apple', 24)}</div>
+          <strong>${food.name} (${food.jaName})</strong>
+          <p style="font-size: 8px; color: var(--c-parchment-dark); margin: 2px 0;">${food.desc || effectDesc}</p>
+          <small style="color: var(--accent-cyan); font-weight: bold;">In Bag: x${qty}</small>
+          <button class="btn-primary market-buy-btn ${!canAfford ? 'insufficient-funds' : ''}" data-id="${food.id}" data-cost="${food.cost}">
+            ${getPixelIconHtml('coin', 11)} ${food.cost} Buy
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('.market-buy-btn').forEach(b => {
+      b.onclick = async () => {
+        const id = b.dataset.id;
+        const food = FOOD_ITEMS[id];
+        const cost = Number(b.dataset.cost) || food?.cost || 10;
+
+        if (state.koban < cost) {
+          audioSynth.boop();
+          if (celebrationModal) {
+            celebrationModal.show({
+              type: 'alert',
+              title: 'NOT ENOUGH KOBAN!',
+              subtitle: 'Shopkeeper: "Come back with more coins!"',
+              badgeText: 'NEED KOBAN',
+              desc: `${food?.name || 'This snack'} costs ${cost} Koban, but you only have ${state.koban} Koban.\nComplete trials or focus sessions to earn Koban!`,
+              iconKey: 'coin',
+              cost: cost,
+              actionLabel: 'Got it!'
+            });
+          } else {
+            alert(`Not enough Koban! ${food?.name} costs ${cost} Koban, but you only have ${state.koban} Koban.`);
+          }
+          return;
+        }
+
+        const res = PoyoriEngine.buyFoodItem(state, id);
+        if (res.success) {
+          audioSynth.coin();
+          await saveState(state);
+          renderSidebar();
+          renderMarket();
+          renderOverview();
+
+          if (celebrationModal) {
+            celebrationModal.show({
+              type: 'purchase',
+              title: 'PURCHASE SUCCESSFUL!',
+              subtitle: 'Added to your Bag (持ち物)',
+              badgeText: 'BAG UPDATED',
+              desc: `Bought 1x ${food.name} (${food.jaName}) for ${cost} Koban!\nRemaining: ${state.koban} Koban.\nYou now have x${res.count} in your Bag!`,
+              iconKey: food.iconKey || 'apple',
+              actionLabel: 'Put in Bag'
+            });
+          }
+        } else {
+          audioSynth.error();
+        }
+      };
+    });
+  }
 }
 
 let currentWebsiteCategory = 'all';
@@ -1256,6 +1634,8 @@ function renderSettings() {
   const s = state.settings;
   document.getElementById('opt-language').value = s.languageMode || 'bilingual';
   document.getElementById('opt-consequence').value = s.consequenceMode || 'cozy';
+  const habitatOpt = document.getElementById('opt-habitat-theme');
+  if (habitatOpt) habitatOpt.value = s.habitatTheme || 'auto';
   document.getElementById('opt-volume').value = s.soundVolume !== undefined ? s.soundVolume : 0.4;
   document.getElementById('opt-volume-val').textContent = `${Math.round((s.soundVolume || 0.4) * 100)}% Volume`;
   document.getElementById('opt-mute').checked = !!s.soundMuted;
@@ -1274,7 +1654,7 @@ function renderSettings() {
     const list = s.customBlockedSites || [];
     blockedListEl.innerHTML = list.length ? list.map((domain, idx) => `
       <span class="blocked-tag" style="display:inline-flex; align-items:center; gap:6px; background:#ffeaa7; color:#2d3436; padding:4px 8px; border-radius:4px; font-size:12px; font-weight:bold;">
-        ${domain}
+        ${escapeHtml(domain)}
         <button class="dash-del-blocked-btn" data-idx="${idx}" style="background:none; border:none; cursor:pointer; font-weight:bold; color:#d63031; font-size:14px; line-height:1;">×</button>
       </span>
     `).join('') : '<small style="color:var(--text-muted, #888);">No custom blocked sites added yet.</small>';
@@ -1373,6 +1753,16 @@ function setupSettingsActions() {
     state.settings.consequenceMode = e.target.value;
     await saveState(state);
   };
+
+  const habitatOptEl = document.getElementById('opt-habitat-theme');
+  if (habitatOptEl) {
+    habitatOptEl.onchange = async (e) => {
+      PoyoriEngine.setHabitatTheme(state, e.target.value);
+      audioSynth.chirp();
+      await saveState(state);
+      renderOverview();
+    };
+  }
 
   document.getElementById('opt-volume').oninput = async (e) => {
     const val = Number(e.target.value);
@@ -1609,6 +1999,8 @@ function setupDevPortActions() {
   // Populate icons
   const iconGod = document.getElementById('dash-icon-god');
   if (iconGod) iconGod.innerHTML = getPixelIconHtml('star', 16);
+  const iconImmersion = document.getElementById('dash-icon-immersion');
+  if (iconImmersion) iconImmersion.innerHTML = getPixelIconHtml('handheld_device', 16);
   const iconMorph = document.getElementById('dash-icon-morph');
   if (iconMorph) iconMorph.innerHTML = getPixelIconHtml('book_zukan', 16);
   const iconCoins = document.getElementById('dash-icon-coins');
@@ -1644,13 +2036,97 @@ function setupDevPortActions() {
           type: 'evolution',
           title: 'GOD MODE UNLOCKED!',
           subtitle: 'All Features & Unlimited Koban Ready',
-          name: '99,999 Koban + 24 Creatures Unlocked',
+          name: '99,999 Koban + 36 Creatures + All Skins & Medals',
           badgeText: 'GOD MODE',
           spriteUrl: getCreatureSprite(state.pet.creatureId, 'idle1', state.pet.accessory),
-          description: 'All 24 creatures, accessories, foods, and vitals are maxed.',
+          description: 'All 36 creatures, 10 accessories, 4 console shell skins, 8 achievement medals, foods, and vitals are maxed.',
           actionLabel: 'Awesome!'
         });
       }
+    });
+  }
+
+  // V3 Immersion & Productivity Dev Unlocks
+  const btnUnlockSkins = document.getElementById('dash-btn-unlock-skins');
+  if (btnUnlockSkins) {
+    btnUnlockSkins.addEventListener('click', async () => {
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      audioSynth.shinkaFanfare();
+      await saveState(state);
+      renderAll();
+    });
+  }
+
+  const btnUnlockAch = document.getElementById('dash-btn-unlock-achievements');
+  if (btnUnlockAch) {
+    btnUnlockAch.addEventListener('click', async () => {
+      state.stats = state.stats || {};
+      state.stats.unlockedAchievements = Object.keys(ACHIEVEMENTS);
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      state.pet.unlockedAccessories = Object.keys(ACCESSORIES);
+      audioSynth.shinkaFanfare();
+      await saveState(state);
+      renderAll();
+    });
+  }
+
+  const devSkinSelect = document.getElementById('dash-dev-select-skin');
+  if (devSkinSelect) {
+    devSkinSelect.value = state.pet?.consoleSkin || 'classic_wood';
+    devSkinSelect.addEventListener('change', async () => {
+      state.pet = state.pet || {};
+      state.pet.unlockedSkins = Object.keys(CONSOLE_SKINS);
+      PoyoriEngine.setConsoleSkin(state, devSkinSelect.value);
+      audioSynth.chirp();
+      await saveState(state);
+      renderAll();
+    });
+  }
+
+  const devHabitatSelect = document.getElementById('dash-dev-select-habitat');
+  if (devHabitatSelect) {
+    devHabitatSelect.value = state.settings?.habitatTheme || 'auto';
+    devHabitatSelect.addEventListener('change', async () => {
+      PoyoriEngine.setHabitatTheme(state, devHabitatSelect.value);
+      audioSynth.chirp();
+      await saveState(state);
+      renderAll();
+    });
+  }
+
+  const btnDevFocus = document.getElementById('dash-btn-dev-focus');
+  if (btnDevFocus) {
+    btnDevFocus.addEventListener('click', async () => {
+      const branch = state.pet?.chosenBranch || 'coding';
+      PoyoriEngine.startFocusSession(state, { discipline: branch, durationMinutes: 25 });
+      audioSynth.chirp();
+      await saveState(state);
+      renderAll();
+    });
+  }
+
+  const btnDevAnalytics = document.getElementById('dash-btn-dev-analytics');
+  if (btnDevAnalytics) {
+    btnDevAnalytics.addEventListener('click', async () => {
+      state.stats = state.stats || {};
+      state.stats.dailyHistory = state.stats.dailyHistory || {};
+      const sampleMins = [35, 50, 40, 65, 45, 75, 60];
+      const sampleTasks = [2, 4, 3, 5, 3, 6, 4];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(Date.now() - i * 86400000);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        state.stats.dailyHistory[key] = {
+          studyMinutes: sampleMins[6 - i],
+          focusMinutes: Math.round(sampleMins[6 - i] * 0.7),
+          tasksDone: sampleTasks[6 - i],
+          xpEarned: sampleMins[6 - i] * 3
+        };
+      }
+      audioSynth.chirp();
+      await saveState(state);
+      renderAll();
     });
   }
 

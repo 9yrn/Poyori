@@ -17,7 +17,7 @@
     <div class="pet-card">
       <img id="pet-sprite" src="" alt="Poyori">
       <div class="pet-info">
-        <div class="pet-name"><span id="pet-name">Poyori</span> <button id="popup-rename-btn" title="Rename Companion" style="background:none;border:none;cursor:pointer;font-size:9px;opacity:0.75;padding:0 2px;">[edit]</button> <span class="pet-level-badge" id="pet-level" style="font-size: 10px; background: rgba(0,0,0,0.1); padding: 1px 4px; border-radius: 2px;">Lv. 1</span> <span id="popup-pet-mode" class="pet-mode-badge" style="font-size: 8px; font-weight: bold; padding: 1px 4px; border-radius: 2px; border: 1px solid currentColor;">COZY</span></div>
+        <div class="pet-name"><span id="pet-name">Poyori</span> <button id="popup-rename-btn" title="Rename Companion" style="background:none;border:none;cursor:pointer;font-size:9px;opacity:0.75;padding:0 2px;">[edit]</button> <span class="pet-level-badge" id="pet-level" style="font-size: 10px; background: rgba(0,0,0,0.1); padding: 1px 4px; border-radius: 2px;">Lv. 1</span> <span id="popup-pet-mode" class="pet-mode-badge" style="font-size: 8px; font-weight: bold; padding: 1px 4px; border-radius: 2px; border: 1px solid currentColor;">COZY</span> <span id="popup-bond-badge" style="display: none; font-size: 7px; font-weight: bold; padding: 1px 4px; border-radius: 2px; background: #e84393; color: #fff;">BOND +20%</span></div>
         <div class="pet-stage" id="pet-stage">Tamago</div>
         <div class="vitals-row">
           <span><span id="icon-onaka"></span> <span id="val-onaka">80</span>%</span>
@@ -54,21 +54,73 @@
       </div>
     </div>
 
-    <!-- Active Focus Session Card -->
-    <div class="focus-mini-card" id="focus-mini-card" style="display: none; background: rgba(52, 152, 219, 0.1); border: 1px solid #3498db; border-radius: 4px; padding: 6px 10px; margin-bottom: 8px; text-align: center;">
-      <div style="font-size: 10px; font-weight: bold; color: #2980b9;">Focus: <span id="focus-discipline-name">Coding</span></div>
-      <div id="focus-timer-val" style="font-size: 16px; font-weight: bold; margin: 2px 0;">25:00</div>
-      <button id="popup-stop-focus-btn" style="background: none; border: 1px solid #e74c3c; color: #c0392b; font-size: 9px; padding: 2px 8px; border-radius: 3px; cursor: pointer; margin-top: 3px; font-family: inherit;">Stop Focus</button>
+    <!-- Focus Session Launcher & Active Card -->
+    <div class="size-card" id="focus-launcher-card">
+      <div class="size-header">
+        <span><span id="icon-focus-launch"></span> Focus Session:</span>
+        <span id="popup-flow-streak-badge" class="size-label">Flow Streak: 0</span>
+      </div>
+      <div style="display: flex; gap: 4px; align-items: center;">
+        <select id="popup-focus-discipline" style="flex: 1; background: #262e49; color: #f5e4c8; border: 1px solid #24140e; border-radius: 3px; padding: 3px; font-family: inherit; font-size: 10px;">
+          <option value="coding">Coding (Cat)</option>
+          <option value="creative">Creative (Bird)</option>
+          <option value="literature">Literature (Fox)</option>
+          <option value="research">Research (Owl)</option>
+          <option value="gaming">Gaming/Dev (Dragon)</option>
+          <option value="personal">Personal (Shiba)</option>
+        </select>
+        <select id="popup-focus-duration" style="width: 58px; background: #262e49; color: #fedb72; border: 1px solid #24140e; border-radius: 3px; padding: 3px; font-family: inherit; font-size: 10px;">
+          <option value="15">15m</option>
+          <option value="25" selected>25m</option>
+          <option value="45">45m</option>
+          <option value="60">60m</option>
+        </select>
+      </div>
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 2px;">
+        <label style="font-size: 10px; color: #a1b0d0; display: flex; align-items: center; gap: 4px; cursor: pointer;">
+          <input type="checkbox" id="popup-focus-shield-toggle">
+          <span id="icon-shield-popup"></span> Focus Shield
+        </label>
+        <button id="popup-start-focus-btn" class="popup-size-btn active" style="flex: 0 0 auto; padding: 4px 10px;">Start Focus</button>
+      </div>
     </div>
 
-    <!-- Active Tab Classification -->
+    <!-- Active Focus Session Card -->
+    <div class="focus-mini-card" id="focus-mini-card" style="display: none; background: rgba(52, 152, 219, 0.14); border: 2px solid #00e5ff; border-radius: 4px; padding: 8px 10px; text-align: center;">
+      <div style="font-size: 9px; font-weight: bold; color: #00e5ff;">FOCUS: <span id="focus-discipline-name">CODING</span> <span id="focus-flow-tag" style="color: #fedb72;">[FLOW 1.5x]</span></div>
+      <div id="focus-timer-val" style="font-size: 18px; font-weight: bold; margin: 2px 0; color: #fff;">25:00</div>
+      <div id="focus-pinned-task-label" style="font-size: 10px; color: #a1b0d0; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+      <div style="display: flex; gap: 6px; justify-content: center;">
+        <button id="popup-complete-focus-btn" style="background: #27ae60; border: 1px solid #24140e; color: #fff; font-size: 8px; padding: 3px 8px; border-radius: 3px; cursor: pointer; font-family: 'PixelOperator8', monospace;">Finish</button>
+        <button id="popup-stop-focus-btn" style="background: none; border: 1px solid #e74c3c; color: #ff7675; font-size: 8px; padding: 3px 8px; border-radius: 3px; cursor: pointer; font-family: 'PixelOperator8', monospace;">Stop Focus</button>
+      </div>
+    </div>
+
+    <!-- Quick Tasks & Pinned Target Card -->
+    <div class="size-card" id="popup-tasks-card">
+      <div class="size-header">
+        <span><span id="icon-tasks-popup"></span> Focus Tasks (Shiren):</span>
+        <span id="popup-tasks-count" class="size-label">0 active</span>
+      </div>
+      <div id="popup-tasks-list" style="display: flex; flex-direction: column; gap: 4px;"></div>
+      <div style="display: flex; gap: 4px; margin-top: 2px;">
+        <input type="text" id="popup-new-task-input" placeholder="Add focus task (+10 Koban)..." maxlength="60" style="flex: 1; background: #141822; color: #f5e4c8; border: 1px solid #5a2e17; border-radius: 3px; padding: 4px 6px; font-family: inherit; font-size: 11px;">
+        <button id="popup-add-task-btn" class="popup-size-btn" style="flex: 0 0 auto; padding: 4px 8px;">+ Add</button>
+      </div>
+    </div>
+
+    <!-- Active Tab Classification (All 6 Disciplines + Distracting) -->
     <div class="site-card">
       <div class="site-title">Current Website:</div>
       <div class="site-domain" id="site-domain">Loading...</div>
       <div class="site-tag" id="site-tag">Neutral</div>
-      <div class="site-buttons">
+      <div class="site-buttons" style="flex-wrap: wrap;">
         <button class="tag-btn" data-cat="denki"><span id="tag-icon-denki"></span> Coding</button>
+        <button class="tag-btn" data-cat="creative"><span id="tag-icon-creative"></span> Creative</button>
+        <button class="tag-btn" data-cat="monogatari"><span id="tag-icon-monogatari"></span> Lit</button>
         <button class="tag-btn" data-cat="chishiki"><span id="tag-icon-chishiki"></span> Study</button>
+        <button class="tag-btn" data-cat="gaming"><span id="tag-icon-gaming"></span> Gaming</button>
+        <button class="tag-btn" data-cat="personal"><span id="tag-icon-personal"></span> Growth</button>
         <button class="tag-btn" data-cat="distracting"><span id="tag-icon-distract"></span> Distract</button>
       </div>
       <div class="site-feedback" id="site-feedback"></div>

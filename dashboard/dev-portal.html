@@ -35,7 +35,7 @@
         <span>INSTANT GOD MODE (ALL FEATURES)</span>
       </h2>
       <p class="dev-card-desc">
-        One-click verification preset: grants 99,999 Koban, discovers all 24 creatures in Zukan, unlocks all 5 accessories, maxes all foods to x99, maxes vitals, and advances streak to 7 days.
+        One-click verification preset: grants 99,999 Koban, discovers all 36 creatures in Zukan, unlocks all 10 accessories, 6 color themes, 4 console hardware shell skins, all 8 achievement medals, maxes all foods to x99, seeds 7-day analytics, maxes vitals, and advances streak to 7 days.
       </p>
       <div class="dev-btn-row">
         <button id="btn-activate-godmode" class="dev-btn dev-btn-god">
@@ -44,6 +44,48 @@
         <button id="btn-unlock-all-themes" class="dev-btn dev-btn-primary" style="background: #6c5ce7; border-color: #a29bfe;">
           Unlock All 6 Creature Color Themes
         </button>
+        <button id="btn-unlock-all-skins" class="dev-btn dev-btn-primary" style="background: #0984e3; border-color: #74b9ff;">
+          Unlock All 4 Console Shell Skins
+        </button>
+        <button id="btn-unlock-all-achievements" class="dev-btn dev-btn-success">
+          Unlock All 8 Achievement Medals
+        </button>
+      </div>
+    </section>
+
+    <!-- 1B. V3 IMMERSION, SHELL SKINS, HABITAT & FLOW ENGINE -->
+    <section class="dev-card">
+      <h2 class="dev-card-title">
+        <span id="icon-immersion"></span>
+        <span>V3 IMMERSION, SHELL SKINS &amp; FLOW ENGINE</span>
+      </h2>
+      <p class="dev-card-desc">
+        Instantly switch Handheld Console Shell Skins, Living Habitat Diorama Backdrops, or trigger Flow Focus Sessions &amp; 7-Day Analytics.
+      </p>
+
+      <div class="morpher-box" style="margin-bottom: 10px;">
+        <label style="font-size: 11px; color: var(--dev-muted); display: block; margin-bottom: 4px;">Active Console Hardware Shell Skin:</label>
+        <select id="dev-select-skin" class="dev-select">
+          <option value="classic_wood">Classic Keyaki Wood (Default)</option>
+          <option value="atomic_purple">90s Atomic Purple (Translucent)</option>
+          <option value="cyber_neon">Cyber Neon Slate (Dark RGB)</option>
+          <option value="matcha_jade">Matcha Shrine Jade (Celadon)</option>
+        </select>
+
+        <label style="font-size: 11px; color: var(--dev-muted); display: block; margin: 8px 0 4px;">Living Habitat Diorama Backdrop:</label>
+        <select id="dev-select-habitat" class="dev-select">
+          <option value="auto">Auto (Cycles by Real Local Time)</option>
+          <option value="morning">Sakura Dawn (Morning)</option>
+          <option value="day">Mochimori Meadow (Day)</option>
+          <option value="sunset">Torii Twilight (Sunset)</option>
+          <option value="night">Starlight Hotaru (Night)</option>
+        </select>
+      </div>
+
+      <div class="dev-btn-row">
+        <button id="btn-dev-start-focus" class="dev-btn dev-btn-primary">Start Test Focus Session (HUD + Prop)</button>
+        <button id="btn-dev-complete-focus" class="dev-btn dev-btn-success">Complete Instant Flow Session (1.5x)</button>
+        <button id="btn-dev-seed-analytics" class="dev-btn dev-btn-warning">Populate 7-Day Analytics Sample</button>
       </div>
     </section>
 

@@ -163,15 +163,16 @@ test('PoyoriController updateSpriteGraphics', () => {
   controller.updateSpriteGraphics();
   assert.equal(controller.spriteEl.style.transform, 'scaleX(-1)', 'Sprite transform should match direction -1');
 
-  // Accessory
+  // Accessory (baked into spriteEl to prevent double-drawing; overlay stays hidden)
+  const baseSrc = controller.spriteEl.src;
   controller.petData.accessory = 'hachimaki';
   controller.updateSpriteGraphics();
-  assert.ok(controller.accessoryEl.src.includes('data:image/svg+xml'), 'Accessory src should be set when accessory is equipped');
-  assert.equal(controller.accessoryEl.style.display, 'block', 'Accessory should be visible');
+  assert.notEqual(controller.spriteEl.src, baseSrc, 'Sprite SVG should include equipped accessory');
+  assert.equal(controller.accessoryEl.style.display, 'none', 'Duplicate overlay should stay hidden');
 
   controller.petData.accessory = 'none';
   controller.updateSpriteGraphics();
-  assert.equal(controller.accessoryEl.style.display, 'none', 'Accessory should be hidden when none');
+  assert.equal(controller.accessoryEl.style.display, 'none', 'Accessory overlay should be hidden when none');
 });
 
 test('PoyoriController Animations and Emotes', () => {

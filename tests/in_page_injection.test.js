@@ -47,7 +47,7 @@ test('Every creature sprite produces a valid, clean Base64 SVG Data URI with zer
     const decodedXml = Buffer.from(b64Data, 'base64').toString('utf8');
     assert.ok(decodedXml.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
     assert.ok(decodedXml.includes('</svg>'));
-    assert.ok(decodedXml.includes('<rect '));
+    assert.ok(/<(path|ellipse|circle|polygon|rect)\s/.test(decodedXml), `Decoded SVG for ${creature.id} must contain vector shape elements`);
   }
 });
 

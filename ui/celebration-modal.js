@@ -93,6 +93,10 @@ export class CelebrationModal {
     try {
       if (type === 'evolution' || type === 'hatch') {
         audioSynth.shinkaFanfare();
+      } else if (type === 'alert' || type === 'error') {
+        audioSynth.boop();
+      } else if (type === 'purchase') {
+        audioSynth.coin();
       } else {
         if (typeof audioSynth.itemFanfare === 'function') {
           audioSynth.itemFanfare();
@@ -114,6 +118,8 @@ export class CelebrationModal {
       showcaseHtml = `<div class="celebrate-icon-wrap">${getPixelIconHtml(iconKey, 48)}</div>`;
     }
 
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
     // Optional companion naming section
     const namingHtml = enableNaming ? `
       <div class="celebrate-naming-box">
@@ -121,14 +127,14 @@ export class CelebrationModal {
           ${getPixelIconHtml('star', 12)} NAME YOUR COMPANION:
         </label>
         <div class="celebrate-naming-input-row">
-          <input type="text" id="celebrate-pet-name" class="celebrate-name-input" maxlength="20" placeholder="${currentName || defaultName}" value="${currentName || ''}" />
+          <input type="text" id="celebrate-pet-name" class="celebrate-name-input" maxlength="20" placeholder="${esc(currentName || defaultName)}" value="${esc(currentName || '')}" />
         </div>
         <div class="celebrate-naming-hint">Give your new spirit a unique identity! (Max 20 chars)</div>
       </div>
     ` : '';
 
     const html = `
-      <div class="poyori-celebrate-dialog ${type}">
+      <div class="poyori-celebrate-dialog ${esc(type)}">
         <button class="celebrate-close-btn" title="Close">×</button>
 
         <!-- Celebratory Sparkle Particles -->
@@ -139,11 +145,11 @@ export class CelebrationModal {
 
         <!-- Header Badge -->
         <div class="celebrate-badge-wrap">
-          <span class="celebrate-badge">${badgeText}</span>
+          <span class="celebrate-badge">${esc(badgeText)}</span>
         </div>
 
-        <h2 class="celebrate-title">${title}</h2>
-        <div class="celebrate-subtitle">${subtitle}</div>
+        <h2 class="celebrate-title">${esc(title)}</h2>
+        <div class="celebrate-subtitle">${esc(subtitle)}</div>
 
         <!-- Spotlight Stage -->
         <div class="celebrate-stage">
@@ -154,10 +160,10 @@ export class CelebrationModal {
 
         <!-- Meta Details Box -->
         <div class="celebrate-info-box">
-          ${stageTitle ? `<div class="celebrate-stage-tag">${stageTitle}</div>` : ''}
-          ${branch ? `<div class="celebrate-branch-tag">${branch}</div>` : ''}
-          ${cost !== null ? `<div class="celebrate-cost-tag">Cost: <strong>${cost} Koban</strong></div>` : ''}
-          <p class="celebrate-desc">${desc}</p>
+          ${stageTitle ? `<div class="celebrate-stage-tag">${esc(stageTitle)}</div>` : ''}
+          ${branch ? `<div class="celebrate-branch-tag">${esc(branch)}</div>` : ''}
+          ${cost !== null ? `<div class="celebrate-cost-tag">Cost: <strong>${esc(cost)} Koban</strong></div>` : ''}
+          <p class="celebrate-desc">${esc(desc)}</p>
         </div>
 
         <!-- Optional Naming Input -->
@@ -165,7 +171,7 @@ export class CelebrationModal {
 
         <!-- Action Button -->
         <div class="celebrate-actions">
-          <button class="celebrate-action-btn btn-primary">${actionLabel}</button>
+          <button class="celebrate-action-btn btn-primary">${esc(actionLabel)}</button>
         </div>
       </div>
     `;

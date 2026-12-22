@@ -76,26 +76,66 @@ export class QuickBubble {
   open(petX, petY, state) {
     this.isOpen = true;
     const pet = state.pet;
-    const mode = state.settings.languageMode || 'bilingual';
+    const mode = (state.settings && state.settings.languageMode) || 'bilingual';
 
     // Position bubble just above pet
-    const bubbleX = Math.max(10, Math.min(window.innerWidth - 240, petX - 80));
-    const bubbleY = Math.max(10, petY - 110);
+    const winW = (typeof window !== 'undefined' && window.innerWidth) || 1024;
+    const bubbleX = Math.max(10, Math.min(winW - 260, petX - 90));
+    const bubbleY = Math.max(10, petY - 190);
 
     this.container.style.left = `${bubbleX}px`;
     this.container.style.top = `${bubbleY}px`;
     this.container.style.display = 'flex';
+    this.container.style.width = '255px';
 
     // Third-person observational caretaker narrative
     const safeName = escapeHtml(pet.name);
     const moodMsg = QuickBubble.getMoodMessage(state);
+    const bondBoost = (pet.kizuna || 0) >= 80;
+
+    // Resolve pinned or top incomplete task
+    const tasks = Array.isArray(state.tasks) ? state.tasks : [];
+    const pinnedId = (state.focusSession && state.focusSession.pinnedTaskId) || state.activeTaskId;
+    const activeTask = tasks.find(t => t.id === pinnedId && !t.completed) || tasks.find(t => !t.completed) || null;
+
+    // Resolve Focus Session status
+    const session = state.focusSession || { isActive: false };
+    const remMins = Math.ceil((session.remainingSeconds || 1500) / 60);
 
     this.container.innerHTML = `
       <div class="bubble-header">
-        <span class="bubble-title">${getPixelIconHtml('star', 12)} ${safeName}</span>
+        <span class="bubble-title">${getPixelIconHtml('star', 12)} ${safeName}${bondBoost ? ' [BOND +20%]' : ''}</span>
         <button class="bubble-close">${getPixelIconHtml('cross', 10)}</button>
       </div>
       <div class="bubble-msg">${moodMsg}</div>
+      <div class="bubble-productivity-box">
+        ${activeTask ? `
+          <div class="bubble-prod-row">
+            <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 165px;" title="${escapeHtml(activeTask.title)}">${getPixelIconHtml('pin', 10)} ${escapeHtml(activeTask.title)}</span>
+            <button class="bubble-mini-btn" id="q-task-done" title="Complete Task">${getPixelIconHtml('check', 9)} Done</button>
+          </div>
+        ` : `
+          <div class="bubble-prod-row">
+            <input type="text" id="q-new-task-input" class="bubble-prod-input" placeholder="Quick focus task..." maxlength="60">
+            <button class="bubble-mini-btn" id="q-add-task-btn">+ Pin</button>
+          </div>
+        `}
+        <div class="bubble-prod-row" style="border-top: 1px dashed rgba(90,46,23,0.3); padding-top: 4px;">
+          ${session.isActive ? `
+            <span style="font-size: 9px; font-weight: bold; color: #8c3d12;">${getPixelIconHtml('spark', 10)} ${(session.discipline || 'coding').toUpperCase()} (~${remMins}m)</span>
+            <div style="display: flex; gap: 3px;">
+              <button class="bubble-mini-btn" id="q-focus-finish" style="background: #5cb85c; color: #fff;">Finish</button>
+              <button class="bubble-mini-btn" id="q-focus-stop" style="background: #d63d2f; color: #fff;">Stop</button>
+            </div>
+          ` : `
+            <label style="font-size: 10px; display: flex; align-items: center; gap: 3px; cursor: pointer;">
+              <input type="checkbox" id="q-focus-shield" ${state.settings && state.settings.focusShieldEnabled ? 'checked' : ''}>
+              ${getPixelIconHtml('shield', 10)} Shield
+            </label>
+            <button class="bubble-mini-btn" id="q-focus-start">${getPixelIconHtml('spark', 10)} Start 25m Focus</button>
+          `}
+        </div>
+      </div>
       <div class="bubble-actions">
         <button class="bubble-btn" id="q-feed" title="Quick Feed">${getPixelIconHtml('apple', 14)} ${getTerm('feed', mode)}</button>
         <button class="bubble-btn" id="q-pet" title="Pet Poyori">${getPixelIconHtml('hand_pet', 14)} ${getTerm('pet', mode)}</button>
@@ -104,7 +144,80 @@ export class QuickBubble {
     `;
 
     // Bindings
-    this.container.querySelector('.bubble-close').addEventListener('click', () => this.close());
+    const closeBtn = this.container.querySelector('.bubble-close');
+    if (closeBtn) closeBtn.addEventListener('click', () => this.close());
+
+    const doneTaskBtn = this.container.querySelector('#q-task-done');
+    if (doneTaskBtn && activeTask) {
+      doneTaskBtn.addEventListener('click', () => {
+        const res = PoyoriEngine.completeTask(state, activeTask.id);
+        if (res.success) {
+          audioSynth.shinkaFanfare();
+          this.onPetAction('cheer');
+          this.onStateChange(state);
+          this.open(petX, petY, state);
+        }
+      });
+    }
+
+    const addTaskBtn = this.container.querySelector('#q-add-task-btn');
+    const newTaskInput = this.container.querySelector('#q-new-task-input');
+    if (addTaskBtn && newTaskInput) {
+      addTaskBtn.addEventListener('click', () => {
+        const title = newTaskInput.value ? newTaskInput.value.trim() : '';
+        if (!title) return;
+        const added = PoyoriEngine.addTask(state, title);
+        if (added.success) {
+          PoyoriEngine.pinTask(state, added.task.id);
+          audioSynth.chirp();
+          this.onStateChange(state);
+          this.open(petX, petY, state);
+        }
+      });
+    }
+
+    const startFocusBtn = this.container.querySelector('#q-focus-start');
+    if (startFocusBtn) {
+      startFocusBtn.addEventListener('click', () => {
+        const shieldChk = this.container.querySelector('#q-focus-shield');
+        const shieldOn = shieldChk ? !!shieldChk.checked : false;
+        if (state.settings) state.settings.focusShieldEnabled = shieldOn;
+        const disc = (state.pet && state.pet.activeDisciplines && state.pet.activeDisciplines[0]) || state.pet?.chosenBranch || 'coding';
+        PoyoriEngine.startFocusSession(state, {
+          discipline: disc === 'denki' ? 'coding' : disc,
+          durationMinutes: 25,
+          pinnedTaskId: activeTask ? activeTask.id : null,
+          focusShield: shieldOn
+        });
+        audioSynth.chirp();
+        this.onPetAction('cheer');
+        this.onStateChange(state);
+        this.close();
+      });
+    }
+
+    const finishFocusBtn = this.container.querySelector('#q-focus-finish');
+    if (finishFocusBtn) {
+      finishFocusBtn.addEventListener('click', () => {
+        const res = PoyoriEngine.completeFocusSession(state);
+        if (res.success) {
+          audioSynth.shinkaFanfare();
+          this.onPetAction('cheer');
+          this.onStateChange(state);
+          this.close();
+        }
+      });
+    }
+
+    const stopFocusBtn = this.container.querySelector('#q-focus-stop');
+    if (stopFocusBtn) {
+      stopFocusBtn.addEventListener('click', () => {
+        PoyoriEngine.cancelFocusSession(state);
+        audioSynth.boop();
+        this.onStateChange(state);
+        this.open(petX, petY, state);
+      });
+    }
 
     this.container.querySelector('#q-feed').addEventListener('click', () => {
       // Feed first available item

@@ -30,6 +30,7 @@ test('BUG 2 FIX: Hunger and energy decay and regenerate properly on 1-minute tic
   state.pet.onaka = 80;
   state.pet.genki = 80;
   state.pet.isSleeping = false;
+  state.settings.nightModeEnabled = false;
   state.pet.lastTickAt = Date.now() - 60000; // exactly 1 minute ago
 
   PoyoriEngine.processTick(state, Date.now());

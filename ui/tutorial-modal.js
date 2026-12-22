@@ -186,6 +186,19 @@ export class TutorialModal {
       this.state.roster[0].creatureId = this.selectedStarterId;
       this.state.roster[0].name = this.enteredPetName || 'Poyori';
     }
+
+    if (this.state.stats) {
+      const prev = Array.isArray(this.state.stats.evolutionsDiscovered)
+        ? this.state.stats.evolutionsDiscovered.filter(id => id !== 'denki_tamago')
+        : [];
+      if (!prev.includes(this.selectedStarterId)) {
+        prev.push(this.selectedStarterId);
+      }
+      this.state.stats.evolutionsDiscovered = prev;
+    }
+    if (typeof PoyoriEngine !== 'undefined' && typeof PoyoriEngine.syncDiscoveredCreatures === 'function') {
+      PoyoriEngine.syncDiscoveredCreatures(this.state);
+    }
   }
 
   /**
@@ -295,12 +308,12 @@ export class TutorialModal {
 
       <div class="tutorial-features-grid">
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('spark', 12)} 100% 9-Bit Pixel Art</div>
-          <div class="tutorial-feature-desc">Authentic retro LCD & RPG aesthetics with nostalgic sound effects and custom color themes.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('spark', 12)} Living Habitat Diorama</div>
+          <div class="tutorial-feature-desc">Dynamic Morning, Day, Sunset, and Night skies with drifting sakura petals, clouds, and fireflies across your console and dashboard.</div>
         </div>
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('sakura', 12)} Roaming Web Companion</div>
-          <div class="tutorial-feature-desc">Poyori wanders across your web tabs, reacting to your study habits, tasks, and focus sessions.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('sakura', 12)} Reactive Micro-Behaviors</div>
+          <div class="tutorial-feature-desc">Poyori wanders across your web tabs, glancing curiously at your cursor, equipping study props during focus sprints, and napping in screen corners!</div>
         </div>
       </div>
     `;
@@ -373,16 +386,16 @@ export class TutorialModal {
 
       <div class="tutorial-features-grid">
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('heart_full', 14)} Onaka (Hunger / Satiety)</div>
-          <div class="tutorial-feature-desc">Decreases gradually while active. Complete focus tasks to earn Koban coins and apples to feed Poyori.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('heart_full', 14)} Onaka &amp; Bag Inventory</div>
+          <div class="tutorial-feature-desc">Complete focus tasks or visit the Market to stock your Bag with snacks and feed Poyori from your Handheld Console or Dashboard.</div>
         </div>
         <div class="tutorial-feature-card">
           <div class="tutorial-feature-title">${getPixelIconHtml('spark', 14)} Genki (Energy / Stamina)</div>
           <div class="tutorial-feature-desc">Drains throughout the day. Recharges during bedtime or when putting your pet to sleep.</div>
         </div>
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('sakura', 14)} Kizuna (Bond & Affection)</div>
-          <div class="tutorial-feature-desc">Increases when you click to pet Poyori or maintain your daily study streaks.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('sakura', 14)} Kizuna &amp; 1.2x High-Bond Perk</div>
+          <div class="tutorial-feature-desc">Keep Kizuna at 80+ by petting and caring for Poyori to activate a glowing rose aura and a +20% (1.2x) XP &amp; Koban boost!</div>
         </div>
         <div class="tutorial-feature-card">
           <div class="tutorial-feature-title">${getPixelIconHtml('herb_leaf', 14)} Yakusō Herbal Medicine</div>
@@ -402,20 +415,20 @@ export class TutorialModal {
 
       <div class="tutorial-features-grid">
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('clock', 14)} Pomodoro Focus Sprints</div>
-          <div class="tutorial-feature-desc">Start 15, 25, 45, or 60-minute focus sprints from the Dashboard or Toolbar Popup.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('clock', 14)} Flow-State Sprints (1.5x Bonus)</div>
+          <div class="tutorial-feature-desc">Complete 15–60m focus sprints with zero distractions to trigger a 1.5x Flow Multiplier, In-Page Focus HUD, and discipline study props!</div>
         </div>
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('star', 14)} Educational Experience (XP)</div>
-          <div class="tutorial-feature-desc">Browsing study domains (e.g. GitHub, Wikipedia, Docs) awards massive XP to trigger Shinka (Evolution)!</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('star', 14)} Pinned Tasks &amp; Focus Shield</div>
+          <div class="tutorial-feature-desc">Pin a daily task to your Focus Sprint for one-click completion from any webpage, and enable Focus Shield to auto-block distracting sites.</div>
         </div>
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('cross', 14)} Accountability Nudges</div>
-          <div class="tutorial-feature-desc">Wandering to distracting websites prompts speech bubble reminders from your pet to get back to work.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('book_zukan', 14)} 7-Day Analytics &amp; 8 Medals</div>
+          <div class="tutorial-feature-desc">Track your 7-day study &amp; focus history chart and unlock 8 Achievement Medals that award Koban and rare cosmetics!</div>
         </div>
         <div class="tutorial-feature-card">
           <div class="tutorial-feature-title">${getPixelIconHtml('crown', 14)} 36 Ascensions (Zukan)</div>
-          <div class="tutorial-feature-desc">Leveling up unlocks 6 progressive stages per breed, culminating in celestial Kōmyō (光明) gods!</div>
+          <div class="tutorial-feature-desc">Leveling up unlocks 6 progressive stages per breed, culminating in celestial Kōmyō (光明) gods with golden pixel aura sparkles!</div>
         </div>
       </div>
     `;
@@ -444,8 +457,8 @@ export class TutorialModal {
           <div class="tutorial-feature-desc">Click Poyori in the toolbar popup or tap Pocket on your handheld device to tuck them into your pocket. Your pet rests asleep and in-page roaming pauses until summoned back!</div>
         </div>
         <div class="tutorial-feature-card">
-          <div class="tutorial-feature-title">${getPixelIconHtml('gamepad', 14)} Handheld Retro Console</div>
-          <div class="tutorial-feature-desc">Click the handheld device button to access your virtual 8-bit console with tactile care actions, habit quests, and nostalgic sound effects.</div>
+          <div class="tutorial-feature-title">${getPixelIconHtml('gamepad', 14)} Handheld Console &amp; Shell Skins</div>
+          <div class="tutorial-feature-desc">Open your 8-bit console to feed from your Bag, switch Living Habitat skies, and swap Hardware Shell Skins (Classic Wood, Atomic Purple, Cyber Neon, Matcha Jade)!</div>
         </div>
       </div>
 

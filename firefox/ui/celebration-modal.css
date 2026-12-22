@@ -293,3 +293,42 @@
   margin-top: 4px;
 }
 
+/* Alert / Insufficient Funds Modal Theme */
+.poyori-celebrate-dialog.alert {
+  border-color: #ff5252;
+  box-shadow: 0 0 0 3px #24140e, 0 12px 36px rgba(0, 0, 0, 0.85), 0 0 25px rgba(255, 82, 82, 0.4);
+}
+
+.poyori-celebrate-dialog.alert .celebrate-badge {
+  background: #ff5252;
+  color: #ffffff;
+  border-color: #ff7675;
+}
+
+.poyori-celebrate-dialog.alert .celebrate-title {
+  color: #ff7675;
+  text-shadow: 0 0 8px rgba(255, 82, 82, 0.5);
+}
+
+.poyori-celebrate-dialog.alert .celebrate-sunburst {
+  display: none;
+}
+
+/* Purchase Success Modal Theme */
+.poyori-celebrate-dialog.purchase {
+  border-color: #4cd137;
+  box-shadow: 0 0 0 3px #24140e, 0 12px 36px rgba(0, 0, 0, 0.85), 0 0 25px rgba(76, 209, 55, 0.4);
+}
+
+.poyori-celebrate-dialog.purchase .celebrate-badge {
+  background: #4cd137;
+  color: #121820;
+  border-color: #a8e6cf;
+}
+
+.poyori-celebrate-dialog.purchase .celebrate-title {
+  color: #a8e6cf;
+  text-shadow: 0 0 8px rgba(76, 209, 55, 0.5);
+}
+
+
